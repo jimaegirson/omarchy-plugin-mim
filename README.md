@@ -30,13 +30,10 @@ omarchy plugin enable jimaegirson.mim --section right
 `omarchy plugin add --enable` also works, and lets you pick the bar section
 interactively (the default is `right`). Then click **MIM** in the bar.
 
-Manual install:
-
-```bash
-git clone https://github.com/jimaegirson/omarchy-plugin-mim.git ~/.config/omarchy/plugins/jimaegirson.mim
-omarchy-shell shell rescanPlugins
-omarchy plugin enable jimaegirson.mim --section right
-```
+Manual/local install: copy this plugin folder to
+`~/.config/omarchy/plugins/jimaegirson.mim/`, then run
+`omarchy-shell shell rescanPlugins` and
+`omarchy plugin enable jimaegirson.mim --section right`.
 
 ## Remove
 
@@ -106,7 +103,7 @@ middle, and the two footer captions tucked into the bottom corners.
   PNG; MIM uses `rsvg-convert` first and falls back to `magick`.
 - **JetBrains Mono Nerd Font** (Omarchy's default monospace font, with a plain
   monospace fallback) for the caption glyphs in the PNG.
-- No network access and no `sudo`/`pkexec`.
+- No network access; everything runs with your normal user permissions.
 - MIM writes only when you press **Make it mine** or **Reset**: it updates
   `~/.config/omarchy/branding/screensaver.txt`, saves PNG/TXT copies in
   `~/Pictures/mim/`, and uses `$XDG_RUNTIME_DIR/mim/` for live preview drafts.
