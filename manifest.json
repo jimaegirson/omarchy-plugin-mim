@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "id": "jimaegirson.mim",
+  "name": "MIM — Make It Mine",
+  "version": "1.0.0",
+  "author": "Jim Ægirson",
+  "license": "MIT",
+  "description": "Type a phrase and turn it into an Omarchy-style screensaver wordmark, with corner bonus text and a transparent PNG saved for other uses.",
+  "kinds": ["bar-widget"],
+  "entryPoints": {
+    "barWidget": "BarWidget.qml"
+  },
+  "barWidget": {
+    "displayName": "MIM — Make It Mine",
+    "description": "Custom Omarchy-style screensaver wordmark, bonus text, and PNG generator",
+    "category": "Appearance",
+    "allowMultiple": false,
+    "defaultSection": "right"
+  }
+}

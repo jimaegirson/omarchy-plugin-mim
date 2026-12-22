@@ -1,0 +1,135 @@
+# MIM — Make It Mine
+
+An Omarchy shell bar plugin that turns a name or short phrase into an
+Omarchy-style block-letter wordmark and makes it yours. Optional bonus text can
+sit in the four corners around the wordmark.
+
+## Install
+
+```bash
+omarchy plugin add https://github.com/jimaegirson/omarchy-plugin-mim.git
+omarchy plugin enable jimaegirson.mim --section right
+```
+
+`omarchy plugin add --enable` also works, and lets you pick the bar section
+interactively (the default is `right`). Then click **MIM** in the bar.
+
+Manual install:
+
+```bash
+git clone https://github.com/jimaegirson/omarchy-plugin-mim.git ~/.config/omarchy/plugins/jimaegirson.mim
+omarchy-shell shell rescanPlugins
+omarchy plugin enable jimaegirson.mim --section right
+```
+
+## Remove
+
+```bash
+omarchy plugin disable jimaegirson.mim
+omarchy plugin remove jimaegirson.mim
+```
+
+Removing the plugin does not touch your current screensaver wordmark. To put
+Omarchy's stock logo back, run `omarchy branding screensaver reset` before or
+after removing it. Saved PNGs and ASCII sources in `~/Pictures/mim/` are left
+alone; delete that folder yourself if you no longer want them.
+
+## What it does
+
+Click **MIM** in the bar, type a phrase, and watch the live preview. Add any
+optional **Bonus text** — Top left, Top right, Bottom left, Bottom right — then
+press **Enter** or click **Make it mine**. MIM:
+
+1. Renders the main phrase with Omarchy's own `omarchy-ascii` tool (the Delta
+   Corps Priest 1 FIGlet font the Omarchy logo is drawn in). `Æ` is drawn as
+   its own Omarchy-style glyph — the font's A and E shapes fused into one
+   ligature sharing a stroke, not spelled `AE` — so `Ægirson` stays
+   `ÆGIRSON` as one letter. Accents fold (`Café` becomes `CAFE`); unmatched
+   digits and punctuation in the name are skipped with a note.
+2. Places each caption in its corner. A caption shares the art's first/last
+   row when that row has room (a compact lockup); otherwise MIM adds a caption
+   row above or below. Captions accept printable ASCII plus `Æ`/`æ`, including
+   digits and punctuation.
+3. Replaces `~/.config/omarchy/branding/screensaver.txt` with the new ASCII
+   lockup.
+4. Saves a transparent white PNG to `~/Pictures/mim/<phrase>.png` (plus the
+   matching `<phrase>.txt` ASCII source) with the same block art and captions
+   for wallpapers, splash art, or any other use. When bonus text is present, a
+   short hash is added to the file name so different lockups of the same name
+   do not overwrite each other.
+
+**Preview** opens the screensaver with the current draft — including any bonus
+text you have typed — without applying it. It writes a temporary draft in the
+runtime directory and passes that to the screensaver, so `screensaver.txt` and
+your PNGs stay untouched until you press **Make it mine**. **Reset** puts
+Omarchy's stock wordmark back in `screensaver.txt` and clears the form; it
+never deletes your PNGs.
+
+Paste works with **Ctrl+V**, **Shift+Insert** (the Omarchy clipboard manager's
+paste chord), and the **Paste** button beside the name field. `Æ` is kept as
+`Æ`: `Ægirson` renders with a true Æ ligature in the main wordmark, and
+captions keep `Æ`/`æ` as typed. Other accented letters fold to ASCII.
+
+Long names wrap at word boundaries into up to three centered lines (128
+columns per line, matching the screensaver's usual canvas). The main wordmark
+draws **A–Z, Æ, and spaces**; digits and punctuation in the name are skipped
+with a note in the popup. Captions keep their own case and punctuation.
+
+Example: name `Ægirson` with Top left `Primordial Sage Twins`, Bottom left
+`Psychadelic Wizards`, and Bottom right `Trademark` produces the same kind of
+lockup as a hand-made wordmark: the title on the left, the giant name in the
+middle, and the two footer captions tucked into the bottom corners.
+
+## Requirements and permissions
+
+- **Omarchy** with `omarchy-shell` and its bundled `omarchy-ascii` tool (the
+  Delta Corps Priest 1 FIGlet font). No separate font package is needed for
+  the main wordmark.
+- **Python 3** (standard library only) to run `mim.py`.
+- **`rsvg-convert`** (librsvg) or **ImageMagick `magick`** to rasterize the
+  PNG; MIM uses `rsvg-convert` first and falls back to `magick`.
+- **JetBrains Mono Nerd Font** (Omarchy's default monospace font, with a plain
+  monospace fallback) for the caption glyphs in the PNG.
+- No network access and no `sudo`/`pkexec`.
+- MIM writes only when you press **Make it mine** or **Reset**: it updates
+  `~/.config/omarchy/branding/screensaver.txt`, saves PNG/TXT copies in
+  `~/Pictures/mim/`, and uses `$XDG_RUNTIME_DIR/mim/` for live preview drafts.
+  **Preview** does not modify `screensaver.txt`.
+
+## Files
+
+- `manifest.json` — plugin manifest (`jimaegirson.mim`, bar widget).
+- `BarWidget.qml` — the MIM bar button, live preview, bonus text fields, and
+  keyboard-focusable `KeyboardPanel` UI (so the name field takes typing as
+  soon as the card opens).
+- `mim.py` — standard-library helper: normalizes text and captions, calls
+  `omarchy-ascii`, draws the custom Æ glyph and joins it into the wordmark,
+  lays out wrapped lines and caption placement, rasterizes PNG via
+  `rsvg-convert` (falling back to ImageMagick), stages drafts for Preview,
+  writes files atomically, and resets from Omarchy's stock logo.
+- `i18n/en.json` — English strings (Omarchy `Commons.Translations`; other
+  languages can be added as sibling JSON catalogs).
+- `test_mim.py` — regression tests (`python3 test_mim.py`).
+
+## Notes
+
+- Preview state lives in `$XDG_RUNTIME_DIR/mim/` (`preview.png` and the
+  screensaver `draft.txt`, or a private `mim-<uid>` folder under `/tmp` when
+  no runtime dir exists).
+- Idle MIM starts no timers or processes; work only happens while the popup is
+  open or an action is running.
+- No network access. Text is passed as an argument to the local helper and
+  then restricted to A–Z/Æ/space for the wordmark and printable ASCII plus
+  Æ/æ for captions before anything is rendered or written. No shell
+  interpolates user text.
+- The PNG is drawn from the exact ASCII block grid at 8× with a transparent
+  background and padding; caption text uses JetBrains Mono Nerd Font (the
+  screensaver's own font), so the PNG mirrors the screensaver lockup.
+- Reset restores `/usr/share/omarchy/logo.txt`, matching
+  `omarchy branding screensaver reset`.
+- In a vertical (left/right) bar the button collapses to **M** so it fits the
+  narrow slot; click it for the same full card.
+
+## License
+
+MIT © 2026 Jim Ægirson. See [LICENSE](LICENSE).
