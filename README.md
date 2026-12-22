@@ -4,6 +4,22 @@ An Omarchy shell bar plugin that turns a name or short phrase into an
 Omarchy-style block-letter wordmark and makes it yours. Optional bonus text can
 sit in the four corners around the wordmark.
 
+## Screenshots
+
+![MIM — Make It Mine popup with live wordmark preview](preview.png)
+
+`preview.gif` cycles through five showcase setups — each with its screensaver
+actually running and the MIM window that produced it. Full-resolution PNGs are
+in [`screenshots/`](screenshots/).
+
+| # | Setup | Screensaver running | MIM window |
+| --- | --- | --- | --- |
+| 01 | **ÆGIRSON** — true Æ ligature, compact three-corner captions | ![ÆGIRSON screensaver](screenshots/aegirson-screensaver.png) | ![ÆGIRSON MIM window](screenshots/aegirson-window.png) |
+| 02 | **MAKE IT MINE** — wide one-line wordmark, all four corners | ![MAKE IT MINE screensaver](screenshots/make-it-mine-screensaver.png) | ![MAKE IT MINE MIM window](screenshots/make-it-mine-window.png) |
+| 03 | **OMARCHY** — short wordmark framed by four captions | ![OMARCHY screensaver](screenshots/omarchy-screensaver.png) | ![OMARCHY MIM window](screenshots/omarchy-window.png) |
+| 04 | **JIM ÆGIRSON** — two-word name with Æ in the middle | ![JIM ÆGIRSON screensaver](screenshots/jim-aegirson-screensaver.png) | ![JIM ÆGIRSON MIM window](screenshots/jim-aegirson-window.png) |
+| 05 | **PRIMORDIAL SAGE TWINS** — long phrase, automatic two-line wrap | ![PRIMORDIAL SAGE TWINS screensaver](screenshots/primordial-sage-twins-screensaver.png) | ![PRIMORDIAL SAGE TWINS MIM window](screenshots/primordial-sage-twins-window.png) |
+
 ## Install
 
 ```bash
@@ -110,6 +126,11 @@ middle, and the two footer captions tucked into the bottom corners.
 - `i18n/en.json` — English strings (Omarchy `Commons.Translations`; other
   languages can be added as sibling JSON catalogs).
 - `test_mim.py` — regression tests (`python3 test_mim.py`).
+- `preview.png` — static hero preview; `preview.gif` — animated slideshow of
+  all five showcase setups (used as the marketplace preview).
+- `screenshots/` — 1920×1080 captures of the five screensaver designs running
+  (via the real `omarchy-screensaver` colorshift effect) plus 1280×720 MIM
+  window slides showing the actual popup for each setup.
 
 ## Notes
 
