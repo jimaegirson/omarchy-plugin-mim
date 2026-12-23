@@ -4,8 +4,12 @@
 Run from the plugin folder with:  python3 test_mim.py
 """
 
+import base64
+import contextlib
 import importlib.util
+import io
 import json
+import stat
 import os
 import re
 import subprocess
@@ -13,14 +17,33 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 MIM_PY = HERE / "mim.py"
+HELPER_PY = HERE / "helper" / "mim_helper.py"
 STOCK_LOGO = Path("/usr/share/omarchy/logo.txt")
 
 spec = importlib.util.spec_from_file_location("mim_helper", MIM_PY)
 mim = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(mim)
+
+helper_spec = importlib.util.spec_from_file_location("mim_root_helper", HELPER_PY)
+helper = importlib.util.module_from_spec(helper_spec)
+helper_spec.loader.exec_module(helper)
+
+
+def encode_payload(data: dict) -> str:
+    raw = json.dumps(data, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    return base64.urlsafe_b64encode(raw).decode("ascii").rstrip("=")
+
+
+def sample_payload(ascii_text: str = " \u2588\u2588\u2588 \n \u2588\u2588\u2588 ", placements=None) -> str:
+    return encode_payload({
+        "v": 1,
+        "ascii": ascii_text,
+        "placements": placements or [],
+    })
 
 
 def clean_env(home: Path, runtime: Path) -> dict:
@@ -142,6 +165,129 @@ class QmlSafetyTests(unittest.TestCase):
                 self.assertNotRegex(line, r"inputText|topLeftText|topRightText|bottomLeftText|bottomRightText")
 
 
+class HelperArtifactTests(unittest.TestCase):
+    def test_helper_source_is_ascii_and_compiles(self):
+        source = HELPER_PY.read_text(encoding="utf-8")
+        self.assertTrue(source.isascii())
+        compile(source, str(HELPER_PY), "exec")
+
+    def test_qml_elevates_only_fixed_root_owned_helper_with_data(self):
+        qml = (HERE / "BarWidget.qml").read_text(encoding="utf-8")
+        self.assertIn('"sudo /usr/local/libexec/mim-helper --scope " + scope', qml)
+        self.assertNotIn('sudo " + Util.shellQuote(root.helperPath)', qml)
+        self.assertNotIn("mim_installer", qml)
+        # No installer script is embedded in the plugin or passed to an
+        # interpreter as code.
+        self.assertNotIn("installerScript", qml)
+        self.assertNotIn("/usr/bin/python3 -I -c", qml)
+        self.assertNotIn("--source", qml)
+
+    def test_helper_installed_requires_root_owned_nonwritable_executable(self):
+        regular = stat.S_IFREG | 0o755
+        with mock.patch.object(mim.os, "lstat", return_value=mock.Mock(st_mode=regular, st_uid=0)):
+            self.assertTrue(mim.helper_is_installed())
+        with mock.patch.object(mim.os, "lstat", return_value=mock.Mock(st_mode=regular, st_uid=1000)):
+            self.assertFalse(mim.helper_is_installed())
+        with mock.patch.object(mim.os, "lstat", return_value=mock.Mock(st_mode=stat.S_IFREG | 0o775, st_uid=0)):
+            self.assertFalse(mim.helper_is_installed())
+        with mock.patch.object(mim.os, "lstat", return_value=mock.Mock(st_mode=stat.S_IFREG | 0o644, st_uid=0)):
+            self.assertFalse(mim.helper_is_installed())
+        with mock.patch.object(mim.os, "lstat", return_value=mock.Mock(st_mode=stat.S_IFLNK | 0o777, st_uid=0)):
+            self.assertFalse(mim.helper_is_installed())
+        with mock.patch.object(mim.os, "lstat", side_effect=FileNotFoundError):
+            self.assertFalse(mim.helper_is_installed())
+
+    def test_helper_rejects_malformed_payloads(self):
+        bad = [
+            "", "not base64!",
+            encode_payload({"v": 2, "ascii": "\u2588", "placements": []}),
+            encode_payload({"v": 1, "ascii": "", "placements": []}),
+            encode_payload({"v": 1, "ascii": "\u2588\x07", "placements": []}),
+            encode_payload({"v": 1, "ascii": "\u2588" * 129, "placements": []}),
+            encode_payload({"v": 1, "ascii": "\u2588\n" * 49, "placements": []}),
+            encode_payload({"v": 1, "ascii": "\u2588", "placements": [{"text": "A\nB", "col": 0, "row": 0, "anchor": "start"}]}),
+            encode_payload({"v": 1, "ascii": "\u2588", "placements": [{"text": "A" * 37, "col": 0, "row": 0, "anchor": "start"}]}),
+            encode_payload({"v": 1, "ascii": "\u2588", "placements": [{"text": "A", "col": 0, "row": 0, "anchor": "middle"}]}),
+            encode_payload({"v": 1, "ascii": "\u2588", "placements": [{"text": "A", "col": 0, "row": 0, "anchor": "start", "extra": 1}]}),
+        ]
+        for payload in bad:
+            with self.subTest(payload=payload[:40]):
+                with self.assertRaises(helper.InstallError):
+                    helper.decode_payload(payload)
+
+    def test_helper_caption_quotes_are_json_escaped_not_injected(self):
+        payload = sample_payload(
+            " \u2588\u2588\u2588 ",
+            [{"text": 'A"; Item { injected: true } //', "col": 0, "row": 0, "anchor": "start"}],
+        )
+        ascii_text, placements = helper.decode_payload(payload)
+        qml = helper.build_logo_qml(ascii_text, placements)
+        self.assertIn('\\"', qml)
+        self.assertNotIn('A"; Item { injected: true }', qml)
+        self.assertTrue(qml.startswith(helper.LOGO_MARKER + "\n"))
+
+        # Printable characters in the art grid are ignored by the block parser.
+        ascii_text, placements = helper.decode_payload(sample_payload('"<script>alert(1)</script>'))
+        qml = helper.build_logo_qml(ascii_text, placements)
+        self.assertNotIn("<script>", qml)
+        self.assertNotIn("alert", qml)
+        self.assertIn('wordmarkPath: ""', qml)
+
+    def test_helper_root_flow_with_temp_paths(self):
+        with tempfile.TemporaryDirectory(prefix="mim-helper-flow-") as raw:
+            root = Path(raw)
+            target = root / "ui" / "Logo.qml"
+            backup = root / "state" / "Logo.stock.qml"
+            target.parent.mkdir(parents=True)
+            stock = "import QtQuick\nItem { property color color }\n"
+            target.write_text(stock, encoding="utf-8")
+            payload = sample_payload(
+                " \u2588\u2588\u2588 ",
+                [{"text": "TOP", "col": 0, "row": 0, "anchor": "start"}],
+            )
+
+            def run(argv, sync_code=0):
+                with mock.patch.object(helper.os, "geteuid", return_value=0), \
+                     mock.patch.object(helper, "SPLASH_LOGO_PATH", target), \
+                     mock.patch.object(helper, "SPLASH_BACKUP_PATH", backup), \
+                     mock.patch.object(helper, "run_boot_sync", return_value=sync_code) as sync, \
+                     contextlib.redirect_stdout(io.StringIO()), \
+                     contextlib.redirect_stderr(io.StringIO()) as err:
+                    code = helper.main(argv)
+                return code, sync, err.getvalue()
+
+            code, sync, _err = run(["--scope", "login", "--payload", payload])
+            self.assertEqual(code, 0)
+            sync.assert_not_called()
+            self.assertTrue(helper.logo_is_mim_managed(target.read_text(encoding="utf-8")))
+            self.assertEqual(backup.read_text(encoding="utf-8"), stock)
+
+            code, sync, _err = run(["--scope", "boot", "--payload", payload])
+            self.assertEqual(code, 0)
+            sync.assert_called_once()
+
+            code, sync, _err = run(["--scope", "reset"])
+            self.assertEqual(code, 0)
+            sync.assert_called_once()
+            self.assertEqual(target.read_text(encoding="utf-8"), stock)
+
+            code, _sync, err = run(["--scope", "login", "--payload", "bad!"])
+            self.assertEqual(code, 1)
+            self.assertIn("payload", err)
+            code, _sync, _err = run(["--scope", "boot", "--payload", payload], sync_code=1)
+            self.assertEqual(code, 1)
+
+    def test_helper_refuses_to_run_without_root(self):
+        if os.geteuid() == 0:
+            self.skipTest("running as root")
+        proc = subprocess.run(
+            [sys.executable, "-I", str(HELPER_PY), "--scope", "login", "--payload", sample_payload()],
+            capture_output=True, text=True, timeout=30,
+        )
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("needs root", proc.stderr)
+
+
 class CliIntegrationTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory(prefix="mim-test-")
@@ -233,6 +379,30 @@ class CliIntegrationTests(unittest.TestCase):
         self.assertTrue(first["ok"] and second["ok"] and plain["ok"])
         paths = {first["png"], second["png"], plain["png"]}
         self.assertEqual(len(paths), 3)
+
+    def test_prepare_logo_returns_validated_payload_without_staging_qml(self):
+        proc, data = self.run_mim(
+            "prepare-logo", "--top-left", "Primordial Sage Twins",
+            "--bottom-right", "Trademark", "--", "Ægirson",
+        )
+        self.assertEqual(proc.returncode, 0, data)
+        self.assertTrue(data["ok"])
+        self.assertIn("payload", data)
+        self.assertNotIn("logo", data)
+        self.assertFalse((self.home / ".config" / "omarchy" / "mim").exists())
+        ascii_text, placements = helper.decode_payload(data["payload"])
+        self.assertEqual(ascii_text, data["ascii"])
+        text = helper.build_logo_qml(ascii_text, placements)
+        self.assertTrue(text.startswith(helper.LOGO_MARKER + "\n"))
+        self.assertIn("Primordial Sage Twins", text)
+        self.assertIn("Trademark", text)
+
+    def test_helper_status_reports_fixed_path(self):
+        proc, data = self.run_mim("helper-status")
+        self.assertEqual(proc.returncode, 0, data)
+        self.assertTrue(data["ok"])
+        self.assertEqual(data["path"], "/usr/local/libexec/mim-helper")
+        self.assertIsInstance(data["installed"], bool)
 
     def test_errors_are_codes_not_markup(self):
         proc, data = self.run_mim("preview", "--", "123 !!!")

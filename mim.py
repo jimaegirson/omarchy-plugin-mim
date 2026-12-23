@@ -19,11 +19,13 @@ fallback). No shell is involved in handling user text.
 from __future__ import annotations
 
 import argparse
+import base64
 import hashlib
 import json
 import os
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -37,6 +39,12 @@ MAX_LINES = 3
 MAX_COLS = 128
 PNG_SCALE = 8
 PNG_PAD = 2  # transparent padding around the artwork, in subpixels
+
+# Root helper installed once by the user (see README). The plugin checks that
+# it is a regular root-owned, non-writable executable before enabling the
+# login/boot buttons; root never runs anything from the plugin directory.
+HELPER_BIN = Path("/usr/local/libexec/mim-helper")
+LOGO_PAYLOAD_VERSION = 1
 
 CELL_W = 2
 CELL_H = 4
@@ -773,6 +781,69 @@ def command_stage(args: argparse.Namespace) -> int:
         return fail("write_failed", f"Staging the preview failed: {exc}")
 
 
+def helper_is_installed(path: Path | None = None) -> bool:
+    """True only for a regular, root-owned, non-writable executable helper."""
+    target = Path(path) if path is not None else HELPER_BIN
+    try:
+        st = os.lstat(target)
+    except OSError:
+        return False
+    if not stat.S_ISREG(st.st_mode):
+        return False
+    if st.st_uid != 0 or (st.st_mode & 0o022) != 0:
+        return False
+    return bool(st.st_mode & 0o111)
+
+
+def encode_logo_payload(ascii_text: str, placements: list[dict]) -> str:
+    """Encode the composed layout as base64url JSON for the root helper."""
+    data = {
+        "v": LOGO_PAYLOAD_VERSION,
+        "ascii": ascii_text,
+        "placements": [
+            {
+                "text": str(p.get("text", "")),
+                "col": int(p.get("col", 0)),
+                "row": int(p.get("row", 0)),
+                "anchor": "end" if p.get("anchor") == "end" else "start",
+            }
+            for p in placements
+            if str(p.get("text", ""))
+        ],
+    }
+    raw = json.dumps(data, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    return base64.urlsafe_b64encode(raw).decode("ascii").rstrip("=")
+
+
+def command_helper_status(_args: argparse.Namespace) -> int:
+    emit({"ok": True, "installed": helper_is_installed(), "path": str(HELPER_BIN)})
+    return 0
+
+
+def command_prepare_logo(args: argparse.Namespace) -> int:
+    """Return the validated layout payload for the root-owned helper."""
+    try:
+        tool = find_ascii_tool()
+        normalized, skipped, captions, ascii_text, cols, rows, line_count, placements = build_composition(args, tool)
+        payload = encode_logo_payload(ascii_text, placements)
+        emit({
+            "ok": True,
+            "ascii": ascii_text,
+            "text": normalized,
+            "captions": captions,
+            "skipped": skipped,
+            "cols": cols,
+            "rows": rows,
+            "lines": line_count,
+            "payload": payload,
+        })
+        return 0
+    except MimError as exc:
+        return fail(exc.code, exc.message, **exc.extra)
+    except Exception as exc:
+        return fail("write_failed", f"Preparing the login logo failed: {exc}")
+
+
 def command_reset(_args: argparse.Namespace) -> int:
     try:
         stock = stock_logo_path()
@@ -814,6 +885,14 @@ def build_parser() -> argparse.ArgumentParser:
     add_caption_options(stage)
     stage.add_argument("text")
     stage.set_defaults(func=command_stage)
+
+    helper_status = sub.add_parser("helper-status")
+    helper_status.set_defaults(func=command_helper_status)
+
+    prepare_logo = sub.add_parser("prepare-logo")
+    add_caption_options(prepare_logo)
+    prepare_logo.add_argument("text")
+    prepare_logo.set_defaults(func=command_prepare_logo)
 
     reset = sub.add_parser("reset")
     reset.set_defaults(func=command_reset)

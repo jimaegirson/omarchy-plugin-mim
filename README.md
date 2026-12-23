@@ -93,17 +93,79 @@ Example: name `Ægirson` with Top left `Primordial Sage Twins`, Bottom left
 lockup as a hand-made wordmark: the title on the left, the giant name in the
 middle, and the two footer captions tucked into the bottom corners.
 
+### Login & boot logo (Omarchy 4.0+, optional root helper)
+
+The new Omarchy splash UI draws its logo from
+`/usr/share/omarchy/default/splash/ui/Logo.qml` — the login greeter, the
+desktop startup cover, and (copied into the initramfs) the boot splash all use
+that one component. That file is root-owned, so MIM keeps the privileged part
+in a small root-owned helper that you install once yourself:
+
+```bash
+sudo install -d -o root -g root -m 0755 /usr/local/libexec
+sudo install -o root -g root -m 0755 helper/mim_helper.py /usr/local/libexec/mim-helper
+```
+
+Run those commands once from your plugin checkout (or any trusted copy of this
+repository). The first creates the root-owned directory; the second copies the
+audited helper (`helper/mim_helper.py`) to the fixed root-owned path
+`/usr/local/libexec/mim-helper` (mode `0755`, owned by `root:root`). MIM checks
+that it is a regular, root-owned, non-writable executable before enabling the
+login/boot buttons; without it those buttons are disabled and the rest of MIM
+works normally. To remove the helper later, run
+`sudo rm -f /usr/local/libexec/mim-helper`.
+
+Once installed, the **Login & boot logo** row can apply the current draft
+(wordmark + bonus text) using the same five-band accent shading and caption
+font the initramfs already carries:
+
+- **Login logo** — installs the current draft for the login screen and startup
+  cover. An Omarchy floating terminal opens and asks for your password
+  (`sudo /usr/local/libexec/mim-helper …`).
+- **Login + Boot** — does the same, then runs `omarchy-boot-sync-initcpio` as
+  root to rebuild the boot images so the boot splash shows your wordmark too.
+  This can take a minute; progress is shown in the floating terminal.
+- **Stock logo** — restores Omarchy's original `Logo.qml` from the root-owned
+  backup at `/var/lib/omarchy/mim/Logo.stock.qml` and rebuilds boot images if
+  needed.
+
+**How the privileged step stays contained.** The plugin only prepares a small
+base64url layout payload — the composed block-character art and caption
+strings, never QML or code — and asks sudo to run the fixed root-owned helper
+with `--scope login|boot|reset --payload …`. Root never reads or executes a
+script, interpreter argument, or QML file from the user-writable plugin
+directory, and plugin changes cannot alter the root-owned helper. The helper
+strictly validates the payload (allowed characters, row/column limits, caption
+lengths, numeric placements, known fields) and generates `Logo.qml` itself from
+a fixed template: captions are JSON-encoded and the SVG path is derived only
+from the five block characters. A tampered payload can change only the wordmark
+or captions, never the QML code. Backups and atomic writes use the fixed paths
+above, and boot rebuilds use the fixed root-owned
+`/usr/bin/omarchy-boot-sync-initcpio`. Because `Logo.qml` is package-owned, an
+Omarchy update can overwrite it with the stock version; re-apply from MIM after
+an update. These buttons require the new Omarchy 4.0+ splash UI and report an
+error on older layouts that have no splash `Logo.qml`.
+
 ## Requirements and permissions
 
 - **Omarchy** with `omarchy-shell` and its bundled `omarchy-ascii` tool (the
   Delta Corps Priest 1 FIGlet font). No separate font package is needed for
   the main wordmark.
-- **Python 3** (standard library only) to run `mim.py`.
+- **Python 3** (standard library only) to run `mim.py` and the root helper.
 - **`rsvg-convert`** (librsvg) or **ImageMagick `magick`** to rasterize the
   PNG; MIM uses `rsvg-convert` first and falls back to `magick`.
 - **JetBrains Mono Nerd Font** (Omarchy's default monospace font, with a plain
   monospace fallback) for the caption glyphs in the PNG.
-- No network access; everything runs with your normal user permissions.
+- **Login/Boot logo only:** the new Omarchy 4.0+ splash UI
+  (`/usr/share/omarchy/default/splash/ui/Logo.qml`), an installed floating
+  terminal (`omarchy-launch-floating-terminal-with-presentation`),
+  `omarchy-boot-sync-initcpio` for boot rebuilds, the one-time root-owned
+  helper install above, and your `sudo` password when you click one of those
+  buttons. The privileged step runs in a visible terminal and writes only the
+  fixed package path, its stock backup under `/var/lib/omarchy/mim/`, and — for
+  boot — rebuilds the boot images.
+- No network access. Screensaver, PNG, preview and helper-status actions run as
+  your normal user.
 - MIM writes only when you press **Make it mine** or **Reset**: it updates
   `~/.config/omarchy/branding/screensaver.txt`, saves PNG/TXT copies in
   `~/Pictures/mim/`, and uses `$XDG_RUNTIME_DIR/mim/` for live preview drafts.
@@ -115,11 +177,19 @@ middle, and the two footer captions tucked into the bottom corners.
 - `BarWidget.qml` — the MIM bar button, live preview, bonus text fields, and
   keyboard-focusable `KeyboardPanel` UI (so the name field takes typing as
   soon as the card opens).
-- `mim.py` — standard-library helper: normalizes text and captions, calls
-  `omarchy-ascii`, draws the custom Æ glyph and joins it into the wordmark,
+- `mim.py` — standard-library user-level helper: normalizes text and captions,
+  calls `omarchy-ascii`, draws the custom Æ glyph and joins it into the wordmark,
   lays out wrapped lines and caption placement, rasterizes PNG via
   `rsvg-convert` (falling back to ImageMagick), stages drafts for Preview,
-  writes files atomically, and resets from Omarchy's stock logo.
+  prepares the validated data-only layout payload for the login/boot logo,
+  reports whether the root helper is installed, writes files atomically, and
+  resets from Omarchy's stock logo.
+- `helper/mim_helper.py` — the audited root-owned installer source that the
+  user copies once to `/usr/local/libexec/mim-helper` (see the login/boot
+  section). It validates the layout payload, generates the splash `Logo.qml`
+  from a fixed template, backs up/restores the stock file, and runs the fixed
+  `/usr/bin/omarchy-boot-sync-initcpio` for boot rebuilds. Root runs only this
+  installed fixed path, never a file from the user-writable plugin directory.
 - `i18n/en.json` — English strings (Omarchy `Commons.Translations`; other
   languages can be added as sibling JSON catalogs).
 - `test_mim.py` — regression tests (`python3 test_mim.py`).
@@ -145,6 +215,12 @@ middle, and the two footer captions tucked into the bottom corners.
   screensaver's own font), so the PNG mirrors the screensaver lockup.
 - Reset restores `/usr/share/omarchy/logo.txt`, matching
   `omarchy branding screensaver reset`.
+- The login/boot helper lives at `/usr/local/libexec/mim-helper` (root-owned,
+  non-writable). The installed splash logo is
+  `/usr/share/omarchy/default/splash/ui/Logo.qml` and the stock backup is
+  `/var/lib/omarchy/mim/Logo.stock.qml`. Only the `Login logo`, `Login + Boot`
+  and `Stock logo` buttons invoke the helper, and only after you authenticate
+  in the floating terminal.
 - In a vertical (left/right) bar the button collapses to **M** so it fits the
   narrow slot; click it for the same full card.
 
