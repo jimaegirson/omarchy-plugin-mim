@@ -45,6 +45,7 @@ PNG_PAD = 2  # transparent padding around the artwork, in subpixels
 # login/boot buttons; root never runs anything from the plugin directory.
 HELPER_BIN = Path("/usr/local/libexec/mim-helper")
 HELPER_SHA256 = "a40926ab81d197c60a169372abf6f5ae9fee751912e878447df3693c3994383e"
+HELPER_COMMIT = "386fad3db8c65f379a72fd2ba6a76d5760ae5e0e"
 HELPER_MAX_BYTES = 512 * 1024
 LOGO_PAYLOAD_VERSION = 1
 

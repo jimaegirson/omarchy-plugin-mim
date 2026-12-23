@@ -108,7 +108,7 @@ fixed reviewed commit, and verify its SHA-256 before the privileged copy:
 ```bash
 (
   set -euo pipefail
-  MIM_COMMIT=d73eb9bf983607a166eec51f18bfeed8eae70b43
+  MIM_COMMIT=386fad3db8c65f379a72fd2ba6a76d5760ae5e0e
   MIM_SRC="$(mktemp -d)"
   trap 'rm -rf "$MIM_SRC"' EXIT
   git clone https://github.com/jimaegirson/omarchy-plugin-mim.git "$MIM_SRC"
@@ -182,7 +182,7 @@ error on older layouts that have no splash `Logo.qml`.
   PNG; MIM uses `rsvg-convert` first and falls back to `magick`.
 - **JetBrains Mono Nerd Font** (Omarchy's default monospace font, with a plain
   monospace fallback) for the caption glyphs in the PNG.
-- **Login/Boot logo only:** the new Omarchy 4.0+ splash UI
+- **Login/Boot/Terminal logo only:** the new Omarchy 4.0+ splash UI
   (`/usr/share/omarchy/default/splash/ui/Logo.qml`), an installed floating
   terminal (`omarchy-launch-floating-terminal-with-presentation`),
   `omarchy-boot-sync-initcpio` for boot rebuilds, the one-time root-owned
