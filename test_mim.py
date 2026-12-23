@@ -86,19 +86,19 @@ class NormalizeTests(unittest.TestCase):
         self.assertEqual(skipped, [])
 
     def test_regional_letters_are_preserved_and_rendered(self):
-        normalized, skipped = mim.normalize_text("Øyvind Ås Þór Ðórð Árni Örn")
-        self.assertEqual(normalized, "ØYVIND ÅS ÞÓR ÐÓRÐ ÁRNI ÖRN")
+        normalized, skipped = mim.normalize_text("Øyvind Ås Ärni Þór Ðórð Örn")
+        self.assertEqual(normalized, "ØYVIND ÅS ÄRNI ÞÓR ÐÓRÐ ÖRN")
         self.assertEqual(skipped, [])
         self.assertEqual(
-            mim.normalize_caption("Øyvind Ås Þór Ðórð Árni Örn", []),
-            "Øyvind Ås Þór Ðórð Árni Örn",
+            mim.normalize_caption("Øyvind Ås Ärni Þór Ðórð Örn", []),
+            "Øyvind Ås Ärni Þór Ðórð Örn",
         )
         tool = mim.find_ascii_tool()
         for ch in mim.CUSTOM_LETTERS:
             rows, width = mim.render_raw(tool, ch)
             self.assertTrue(rows, ch)
             self.assertGreater(width, 0, ch)
-        for custom, base in [("Ø", "O"), ("Å", "A"), ("Ð", "D"), ("Á", "A"), ("Ö", "O")]:
+        for custom, base in [("Ø", "O"), ("Å", "A"), ("Ä", "A"), ("Ð", "D"), ("Á", "A"), ("Ö", "O")]:
             self.assertNotEqual(mim.render_raw(tool, custom), mim.render_raw(tool, base))
         art, cols, rows, lines = mim.layout_wordmark(tool, "ØYVIND ÅS")
         self.assertTrue(art and cols > 0 and rows > 0 and lines == 1)
@@ -137,7 +137,7 @@ class NormalizeTests(unittest.TestCase):
         skipped = []
         self.assertEqual(mim.normalize_caption("Ægirson Æ", skipped), "Ægirson Æ")
         self.assertEqual(mim.normalize_caption("æon", skipped), "æon")
-        self.assertEqual(mim.normalize_caption("Øyvind Ås Þór Ðórð Árni Örn", skipped), "Øyvind Ås Þór Ðórð Árni Örn")
+        self.assertEqual(mim.normalize_caption("ÖÄÅ äöå Øyvind Ås Þór Ðórð", skipped), "ÖÄÅ äöå Øyvind Ås Þór Ðórð")
         self.assertEqual(skipped, [])
 
 
@@ -268,13 +268,13 @@ class HelperArtifactTests(unittest.TestCase):
     def test_helper_accepts_regional_letters_in_art_and_captions(self):
         payload = sample_payload(
             " \u2588\u2588\u2588 \n\u00d8yvind",
-            [{"text": "\u00de\u00f3r \u00d6rn", "col": 0, "row": 0, "anchor": "start"}],
+            [{"text": "\u00c4rni \u00de\u00f3r \u00d6rn", "col": 0, "row": 0, "anchor": "start"}],
         )
         ascii_text, placements = helper.decode_payload(payload)
         self.assertIn("\u00d8yvind", ascii_text)
-        self.assertEqual(placements[0]["text"], "\u00de\u00f3r \u00d6rn")
+        self.assertEqual(placements[0]["text"], "\u00c4rni \u00de\u00f3r \u00d6rn")
         qml = helper.build_logo_qml(ascii_text, placements)
-        self.assertIn("\u00de\u00f3r \u00d6rn", qml)
+        self.assertIn("\u00c4rni \u00de\u00f3r \u00d6rn", qml)
 
     def test_helper_caption_quotes_are_json_escaped_not_injected(self):
         payload = sample_payload(

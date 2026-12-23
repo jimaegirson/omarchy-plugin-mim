@@ -55,16 +55,16 @@ press **Enter** or click **Make it mine**. MIM:
 
 1. Renders the main phrase with Omarchy's own `omarchy-ascii` tool (the Delta
    Corps Priest 1 FIGlet font the Omarchy logo is drawn in), and draws custom
-   glyphs for the Norwegian, Danish and Icelandic letters `Æ Ø Å Þ Ð Á É Í Ó
-   Ú Ý Ö` in the same Omarchy style (`Æ` is the font's A and E shapes fused
-   into one ligature; `Ø`, `Å`, `Ð` and the accented letters are built from the
+   glyphs for the Norwegian, Danish, Swedish and Icelandic letters `Æ Ø Å Ä Þ Ð
+   Á É Í Ó Ú Ý Ö` in the same Omarchy style (`Æ` is the font's A and E shapes fused
+   into one ligature; `Ø`, `Å`, `Ä`, `Ð` and the accented letters are built from the
    font's own glyphs). Accents outside that set fold (`À` becomes `A`, `Ü`
-   becomes `U`); `Café` becomes `CAFÉ` because `É` is in the Icelandic set; unmatched digits and punctuation in the name are skipped
+   becomes `U`); `Café` becomes `CAFÉ` because `É` is in the regional set; unmatched digits and punctuation in the name are skipped
    with a note.
 2. Places each caption in its corner. A caption shares the art's first/last
    row when that row has room (a compact lockup); otherwise MIM adds a caption
    row above or below. Captions accept printable ASCII plus the regional
-   letters `Æ æ Ø ø Å å Þ þ Ð ð Á á É é Í í Ó ó Ú ú Ý ý Ö ö`, including digits
+   letters `Æ æ Ø ø Å å Ä ä Þ þ Ð ð Á á É é Í í Ó ó Ú ú Ý ý Ö ö`, including digits
    and punctuation, and keep their case.
 3. Replaces `~/.config/omarchy/branding/screensaver.txt` with the new ASCII
    lockup.
@@ -113,7 +113,7 @@ fixed reviewed commit, and verify its SHA-256 before the privileged copy:
   trap 'rm -rf "$MIM_SRC"' EXIT
   git clone https://github.com/jimaegirson/omarchy-plugin-mim.git "$MIM_SRC"
   git -C "$MIM_SRC" checkout --detach "$MIM_COMMIT"
-  echo "a40926ab81d197c60a169372abf6f5ae9fee751912e878447df3693c3994383e  $MIM_SRC/helper/mim_helper.py" | sha256sum -c - &&
+  echo "017f9fcd1905dc196418c50d5fd5f4f6b6cf34de79b48f51fa1c739ca345ed5c  $MIM_SRC/helper/mim_helper.py" | sha256sum -c - &&
   sudo install -d -o root -g root -m 0755 /usr/local/libexec &&
   sudo install -o root -g root -m 0755 "$MIM_SRC/helper/mim_helper.py" /usr/local/libexec/mim-helper
 )

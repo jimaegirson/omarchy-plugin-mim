@@ -44,7 +44,7 @@ PNG_PAD = 2  # transparent padding around the artwork, in subpixels
 # it is a regular root-owned, non-writable executable before enabling the
 # login/boot buttons; root never runs anything from the plugin directory.
 HELPER_BIN = Path("/usr/local/libexec/mim-helper")
-HELPER_SHA256 = "a40926ab81d197c60a169372abf6f5ae9fee751912e878447df3693c3994383e"
+HELPER_SHA256 = "017f9fcd1905dc196418c50d5fd5f4f6b6cf34de79b48f51fa1c739ca345ed5c"
 HELPER_COMMIT = "386fad3db8c65f379a72fd2ba6a76d5760ae5e0e"
 HELPER_MAX_BYTES = 512 * 1024
 LOGO_PAYLOAD_VERSION = 1
@@ -86,15 +86,15 @@ AE_WIDTH = max(len(row) for row in AE_GLYPH)
 AE_LETTER_GAP = 2   # blank columns between Æ and neighbouring glyph blocks
 AE_SPACE_EXTRA = 5  # a space adds roughly one font space glyph's width
 
-# Norwegian, Danish and Icelandic letters. MIM preserves them instead of
+# Norwegian, Danish, Swedish and Icelandic letters. MIM preserves them instead of
 # folding them away: captions keep their case and wordmarks draw custom glyphs
 # built from the font's own glyph shapes.
-REGIONAL_CHARS = set("ÆæØøÅåÞþÐðÁáÉéÍíÓóÚúÝýÖö")
-CUSTOM_LETTERS = "ÆØÅÞÐÁÉÍÓÚÝÖ"
+REGIONAL_CHARS = set("ÆæØøÅåÄäÞþÐðÁáÉéÍíÓóÚúÝýÖö")
+CUSTOM_LETTERS = "ÆØÅÄÞÐÁÉÍÓÚÝÖ"
 ACCENTED_GLYPHS = {
     "Á": ("acute", "A"), "É": ("acute", "E"), "Í": ("acute", "I"),
     "Ó": ("acute", "O"), "Ú": ("acute", "U"), "Ý": ("acute", "Y"),
-    "Ö": ("umlaut", "O"), "Å": ("ring", "A"),
+    "Ö": ("umlaut", "O"), "Ä": ("umlaut", "A"), "Å": ("ring", "A"),
 }
 
 # omarchy-ascii uses these five block characters, one cell each.
