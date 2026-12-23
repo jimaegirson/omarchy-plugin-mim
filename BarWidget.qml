@@ -723,7 +723,7 @@ BarWidget {
     open: root.popupOpen
     focusTarget: input
     contentWidth: popup.fittedContentWidth(Style.space(460))
-    contentHeight: popup.fittedContentHeight(column.implicitHeight, Style.space(700))
+    contentHeight: popup.fittedContentHeight(column.implicitHeight)
 
     Column {
       id: column
