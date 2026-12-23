@@ -79,8 +79,29 @@ class NormalizeTests(unittest.TestCase):
 
     def test_accents_fold_and_unsupported_go_to_skipped(self):
         text, skipped = mim.normalize_text("Café 2026!")
-        self.assertEqual(text, "CAFE")
+        self.assertEqual(text, "CAFÉ")
         self.assertEqual(skipped, ["2", "0", "6", "!"])
+        text, skipped = mim.normalize_text("ÀÜ")
+        self.assertEqual(text, "AU")
+        self.assertEqual(skipped, [])
+
+    def test_regional_letters_are_preserved_and_rendered(self):
+        normalized, skipped = mim.normalize_text("Øyvind Ås Þór Ðórð Árni Örn")
+        self.assertEqual(normalized, "ØYVIND ÅS ÞÓR ÐÓRÐ ÁRNI ÖRN")
+        self.assertEqual(skipped, [])
+        self.assertEqual(
+            mim.normalize_caption("Øyvind Ås Þór Ðórð Árni Örn", []),
+            "Øyvind Ås Þór Ðórð Árni Örn",
+        )
+        tool = mim.find_ascii_tool()
+        for ch in mim.CUSTOM_LETTERS:
+            rows, width = mim.render_raw(tool, ch)
+            self.assertTrue(rows, ch)
+            self.assertGreater(width, 0, ch)
+        for custom, base in [("Ø", "O"), ("Å", "A"), ("Ð", "D"), ("Á", "A"), ("Ö", "O")]:
+            self.assertNotEqual(mim.render_raw(tool, custom), mim.render_raw(tool, base))
+        art, cols, rows, lines = mim.layout_wordmark(tool, "ØYVIND ÅS")
+        self.assertTrue(art and cols > 0 and rows > 0 and lines == 1)
 
     def test_markup_shaped_name_cannot_survive(self):
         text, skipped = mim.normalize_text('<img src=x onerror="alert(1)">')
@@ -116,6 +137,7 @@ class NormalizeTests(unittest.TestCase):
         skipped = []
         self.assertEqual(mim.normalize_caption("Ægirson Æ", skipped), "Ægirson Æ")
         self.assertEqual(mim.normalize_caption("æon", skipped), "æon")
+        self.assertEqual(mim.normalize_caption("Øyvind Ås Þór Ðórð Árni Örn", skipped), "Øyvind Ås Þór Ðórð Árni Örn")
         self.assertEqual(skipped, [])
 
 
@@ -242,6 +264,17 @@ class HelperArtifactTests(unittest.TestCase):
                 with self.assertRaises(helper.InstallError):
                     helper.decode_payload(payload)
 
+    def test_helper_accepts_regional_letters_in_art_and_captions(self):
+        payload = sample_payload(
+            " \u2588\u2588\u2588 \n\u00d8yvind",
+            [{"text": "\u00de\u00f3r \u00d6rn", "col": 0, "row": 0, "anchor": "start"}],
+        )
+        ascii_text, placements = helper.decode_payload(payload)
+        self.assertIn("\u00d8yvind", ascii_text)
+        self.assertEqual(placements[0]["text"], "\u00de\u00f3r \u00d6rn")
+        qml = helper.build_logo_qml(ascii_text, placements)
+        self.assertIn("\u00de\u00f3r \u00d6rn", qml)
+
     def test_helper_caption_quotes_are_json_escaped_not_injected(self):
         payload = sample_payload(
             " \u2588\u2588\u2588 ",
@@ -265,9 +298,12 @@ class HelperArtifactTests(unittest.TestCase):
             root = Path(raw)
             target = root / "ui" / "Logo.qml"
             backup = root / "state" / "Logo.stock.qml"
+            terminal = root / "logo.txt"
+            terminal_backup = root / "state" / "logo.stock.txt"
             target.parent.mkdir(parents=True)
             stock = "import QtQuick\nItem { property color color }\n"
             target.write_text(stock, encoding="utf-8")
+            terminal.write_text("STOCK TERMINAL\n", encoding="utf-8")
             payload = sample_payload(
                 " \u2588\u2588\u2588 ",
                 [{"text": "TOP", "col": 0, "row": 0, "anchor": "start"}],
@@ -277,6 +313,8 @@ class HelperArtifactTests(unittest.TestCase):
                 with mock.patch.object(helper.os, "geteuid", return_value=0), \
                      mock.patch.object(helper, "SPLASH_LOGO_PATH", target), \
                      mock.patch.object(helper, "SPLASH_BACKUP_PATH", backup), \
+                     mock.patch.object(helper, "TERMINAL_LOGO_PATH", terminal), \
+                     mock.patch.object(helper, "TERMINAL_BACKUP_PATH", terminal_backup), \
                      mock.patch.object(helper, "run_boot_sync", return_value=sync_code) as sync, \
                      contextlib.redirect_stdout(io.StringIO()), \
                      contextlib.redirect_stderr(io.StringIO()) as err:
@@ -293,10 +331,16 @@ class HelperArtifactTests(unittest.TestCase):
             self.assertEqual(code, 0)
             sync.assert_called_once()
 
+            code, sync, _err = run(["--scope", "terminal", "--payload", payload])
+            self.assertEqual(code, 0)
+            self.assertEqual(terminal.read_text(encoding="utf-8"), " \u2588\u2588\u2588 \n")
+            self.assertEqual(terminal_backup.read_text(encoding="utf-8"), "STOCK TERMINAL\n")
+
             code, sync, _err = run(["--scope", "reset"])
             self.assertEqual(code, 0)
             sync.assert_called_once()
             self.assertEqual(target.read_text(encoding="utf-8"), stock)
+            self.assertEqual(terminal.read_text(encoding="utf-8"), "STOCK TERMINAL\n")
 
             code, _sync, err = run(["--scope", "login", "--payload", "bad!"])
             self.assertEqual(code, 1)
@@ -391,7 +435,7 @@ class CliIntegrationTests(unittest.TestCase):
         self.assertTrue(data["ok"])
         self.assertEqual(data["text"], "ÆGIRSON")
         self.assertEqual(data["captions"]["bottomRight"], "Trademark")
-        self.assertEqual(data["rows"], 10)
+        self.assertEqual(data["rows"], 9)
         draft = Path(data["draft"])
         self.assertEqual(draft, self.runtime / "mim" / "draft.txt")
         self.assertEqual(draft.read_text(encoding="utf-8"), data["ascii"] + "\n")

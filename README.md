@@ -54,15 +54,18 @@ optional **Bonus text** — Top left, Top right, Bottom left, Bottom right — t
 press **Enter** or click **Make it mine**. MIM:
 
 1. Renders the main phrase with Omarchy's own `omarchy-ascii` tool (the Delta
-   Corps Priest 1 FIGlet font the Omarchy logo is drawn in). `Æ` is drawn as
-   its own Omarchy-style glyph — the font's A and E shapes fused into one
-   ligature sharing a stroke, not spelled `AE` — so `Ægirson` stays
-   `ÆGIRSON` as one letter. Accents fold (`Café` becomes `CAFE`); unmatched
-   digits and punctuation in the name are skipped with a note.
+   Corps Priest 1 FIGlet font the Omarchy logo is drawn in), and draws custom
+   glyphs for the Norwegian, Danish and Icelandic letters `Æ Ø Å Þ Ð Á É Í Ó
+   Ú Ý Ö` in the same Omarchy style (`Æ` is the font's A and E shapes fused
+   into one ligature; `Ø`, `Å`, `Ð` and the accented letters are built from the
+   font's own glyphs). Accents outside that set fold (`À` becomes `A`, `Ü`
+   becomes `U`); `Café` becomes `CAFÉ` because `É` is in the Icelandic set; unmatched digits and punctuation in the name are skipped
+   with a note.
 2. Places each caption in its corner. A caption shares the art's first/last
    row when that row has room (a compact lockup); otherwise MIM adds a caption
-   row above or below. Captions accept printable ASCII plus `Æ`/`æ`, including
-   digits and punctuation.
+   row above or below. Captions accept printable ASCII plus the regional
+   letters `Æ æ Ø ø Å å Þ þ Ð ð Á á É é Í í Ó ó Ú ú Ý ý Ö ö`, including digits
+   and punctuation, and keep their case.
 3. Replaces `~/.config/omarchy/branding/screensaver.txt` with the new ASCII
    lockup.
 4. Saves a transparent white PNG to `~/Pictures/mim/<phrase>.png` (plus the
@@ -103,19 +106,25 @@ in a small root-owned helper that you install once yourself. Install it from a
 fixed reviewed commit, and verify its SHA-256 before the privileged copy:
 
 ```bash
-MIM_COMMIT=d73eb9bf983607a166eec51f18bfeed8eae70b43
-git clone https://github.com/jimaegirson/omarchy-plugin-mim.git /tmp/mim-helper-src
-git -C /tmp/mim-helper-src checkout --detach "$MIM_COMMIT"
-echo "4fa25fba279a014a460c35006366b0236ad63fa9250a018bfcf56bf014591ca5  /tmp/mim-helper-src/helper/mim_helper.py" | sha256sum -c -
-sudo install -d -o root -g root -m 0755 /usr/local/libexec
-sudo install -o root -g root -m 0755 /tmp/mim-helper-src/helper/mim_helper.py /usr/local/libexec/mim-helper
+(
+  set -euo pipefail
+  MIM_COMMIT=d73eb9bf983607a166eec51f18bfeed8eae70b43
+  MIM_SRC="$(mktemp -d)"
+  trap 'rm -rf "$MIM_SRC"' EXIT
+  git clone https://github.com/jimaegirson/omarchy-plugin-mim.git "$MIM_SRC"
+  git -C "$MIM_SRC" checkout --detach "$MIM_COMMIT"
+  echo "a40926ab81d197c60a169372abf6f5ae9fee751912e878447df3693c3994383e  $MIM_SRC/helper/mim_helper.py" | sha256sum -c - &&
+  sudo install -d -o root -g root -m 0755 /usr/local/libexec &&
+  sudo install -o root -g root -m 0755 "$MIM_SRC/helper/mim_helper.py" /usr/local/libexec/mim-helper
+)
 ```
 
 Run those commands once from a terminal. Do not copy the helper from your live
-plugin checkout: plugin updates move that checkout. The commands check out the
-fixed reviewed commit (detached HEAD), verify that `helper/mim_helper.py`
-matches the reviewed SHA-256 (`sha256sum -c -` must print `OK`), and only then
-elevate to create the root-owned directory and copy the file to the fixed path
+plugin checkout: plugin updates move that checkout. The commands run in a subshell with `set -euo pipefail` and a private `mktemp -d`
+directory, check out the fixed reviewed commit (detached HEAD), verify that
+`helper/mim_helper.py` matches the reviewed SHA-256 (`sha256sum -c -` must
+print `OK`), and only then, conditionally on that verification, elevate to
+create the root-owned directory and copy the file to the fixed path
 `/usr/local/libexec/mim-helper` (mode `0755`, owned by `root:root`). MIM checks
 that the installed file is a regular, root-owned, non-writable executable **and**
 that its SHA-256 matches the reviewed helper hash before enabling the
@@ -138,9 +147,13 @@ font the initramfs already carries:
 - **Login + Boot** — does the same, then runs `omarchy-boot-sync-initcpio` as
   root to rebuild the boot images so the boot splash shows your wordmark too.
   This can take a minute; progress is shown in the floating terminal.
-- **Stock logo** — restores Omarchy's original `Logo.qml` from the root-owned
-  backup at `/var/lib/omarchy/mim/Logo.stock.qml` and rebuilds boot images if
-  needed.
+- **Terminal logo** — installs the current draft as `/usr/share/omarchy/logo.txt`,
+  the logo printed by `omarchy-show-logo` in Omarchy presentation terminals
+  such as `omarchy update`. The stock file is backed up to
+  `/var/lib/omarchy/mim/logo.stock.txt`.
+- **Stock logo** — restores Omarchy's original `Logo.qml` (from
+  `/var/lib/omarchy/mim/Logo.stock.qml`), the stock terminal logo, and rebuilds
+  boot images if needed.
 
 **How the privileged step stays contained.** The plugin only prepares a small
 base64url layout payload — the composed block-character art and caption

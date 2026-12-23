@@ -60,7 +60,7 @@ BarWidget {
   property string helperStdout: ""
   property string helperStderr: ""
   readonly property string helperCommit: "d73eb9bf983607a166eec51f18bfeed8eae70b43"
-  readonly property string helperSha256: "4fa25fba279a014a460c35006366b0236ad63fa9250a018bfcf56bf014591ca5"
+  readonly property string helperSha256: "a40926ab81d197c60a169372abf6f5ae9fee751912e878447df3693c3994383e"
   property string resetStdout: ""
   property string resetStderr: ""
 
@@ -456,13 +456,17 @@ BarWidget {
   // to the clipboard; MIM itself never runs sudo or installs the helper.
   function helperInstallCommand() {
     return [
-      "MIM_COMMIT=" + root.helperCommit,
-      "MIM_SRC=\"$(mktemp -d)\"",
-      "git clone https://github.com/jimaegirson/omarchy-plugin-mim.git \"$MIM_SRC\"",
-      "git -C \"$MIM_SRC\" checkout --detach \"$MIM_COMMIT\"",
-      "echo \"" + root.helperSha256 + "  $MIM_SRC/helper/mim_helper.py\" | sha256sum -c -",
-      "sudo install -d -o root -g root -m 0755 /usr/local/libexec",
-      "sudo install -o root -g root -m 0755 \"$MIM_SRC/helper/mim_helper.py\" /usr/local/libexec/mim-helper"
+      "(",
+      "  set -euo pipefail",
+      "  MIM_COMMIT=" + root.helperCommit,
+      "  MIM_SRC=\"$(mktemp -d)\"",
+      "  trap 'rm -rf \"$MIM_SRC\"' EXIT",
+      "  git clone https://github.com/jimaegirson/omarchy-plugin-mim.git \"$MIM_SRC\"",
+      "  git -C \"$MIM_SRC\" checkout --detach \"$MIM_COMMIT\"",
+      "  echo \"" + root.helperSha256 + "  $MIM_SRC/helper/mim_helper.py\" | sha256sum -c - &&",
+      "  sudo install -d -o root -g root -m 0755 /usr/local/libexec &&",
+      "  sudo install -o root -g root -m 0755 \"$MIM_SRC/helper/mim_helper.py\" /usr/local/libexec/mim-helper",
+      ")"
     ].join("\n")
   }
 
@@ -1021,6 +1025,19 @@ BarWidget {
             enabled: !root.busy && root.helperInstalled && String(root.inputText || "").trim() !== ""
             opacity: enabled ? 1 : 0.45
             onClicked: root.prepareSystemLogo("boot")
+          }
+
+          Button {
+            id: terminalLogoButton
+            text: strings.t("panel.system.terminal")
+            tooltipText: strings.t("panel.tooltip.terminal")
+            foreground: Commons.Color.popups.text
+            accent: Commons.Color.accent
+            bordered: true
+            focusable: true
+            enabled: !root.busy && root.helperInstalled && String(root.inputText || "").trim() !== ""
+            opacity: enabled ? 1 : 0.45
+            onClicked: root.prepareSystemLogo("terminal")
           }
 
           Button {

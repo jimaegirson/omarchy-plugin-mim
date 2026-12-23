@@ -44,7 +44,7 @@ PNG_PAD = 2  # transparent padding around the artwork, in subpixels
 # it is a regular root-owned, non-writable executable before enabling the
 # login/boot buttons; root never runs anything from the plugin directory.
 HELPER_BIN = Path("/usr/local/libexec/mim-helper")
-HELPER_SHA256 = "4fa25fba279a014a460c35006366b0236ad63fa9250a018bfcf56bf014591ca5"
+HELPER_SHA256 = "a40926ab81d197c60a169372abf6f5ae9fee751912e878447df3693c3994383e"
 HELPER_MAX_BYTES = 512 * 1024
 LOGO_PAYLOAD_VERSION = 1
 
@@ -61,7 +61,6 @@ CAPTION_BASELINE = 3.2
 # glyph instead of spelling it AE.
 SPECIAL_FOLDS = {
     "Œ": "OE", "œ": "oe",
-    "Ø": "O", "ø": "o", "Ð": "D", "ð": "d", "Þ": "TH", "þ": "th",
     "Ł": "L", "ł": "l", "ß": "SS", "ẞ": "SS", "Đ": "D", "đ": "d",
     "Ħ": "H", "ħ": "h", "Ŧ": "T", "ŧ": "t", "Ŋ": "NG", "ŋ": "ng",
     "Ĳ": "IJ", "ĳ": "ij", "İ": "I", "ı": "i", "ĸ": "K", "ŉ": "N", "ſ": "s",
@@ -85,6 +84,17 @@ AE_GLYPH = [
 AE_WIDTH = max(len(row) for row in AE_GLYPH)
 AE_LETTER_GAP = 2   # blank columns between Æ and neighbouring glyph blocks
 AE_SPACE_EXTRA = 5  # a space adds roughly one font space glyph's width
+
+# Norwegian, Danish and Icelandic letters. MIM preserves them instead of
+# folding them away: captions keep their case and wordmarks draw custom glyphs
+# built from the font's own glyph shapes.
+REGIONAL_CHARS = set("ÆæØøÅåÞþÐðÁáÉéÍíÓóÚúÝýÖö")
+CUSTOM_LETTERS = "ÆØÅÞÐÁÉÍÓÚÝÖ"
+ACCENTED_GLYPHS = {
+    "Á": ("acute", "A"), "É": ("acute", "E"), "Í": ("acute", "I"),
+    "Ó": ("acute", "O"), "Ú": ("acute", "U"), "Ý": ("acute", "Y"),
+    "Ö": ("umlaut", "O"), "Å": ("ring", "A"),
+}
 
 # omarchy-ascii uses these five block characters, one cell each.
 BLOCKS = {
@@ -134,6 +144,13 @@ def screensaver_path() -> Path:
 
 
 def stock_logo_path() -> Path:
+    backup = Path("/var/lib/omarchy/mim/logo.stock.txt")
+    if backup.is_file():
+        try:
+            backup.read_bytes()
+            return backup
+        except OSError:
+            pass
     omarchy_path = os.environ.get("OMARCHY_PATH") or "/usr/share/omarchy"
     return Path(omarchy_path) / "logo.txt"
 
@@ -186,19 +203,25 @@ def normalize_text(raw: str) -> tuple[str, list[str]]:
     if len(raw) > 256:
         raise MimError("too_long", "That text is too long.", limit=MAX_TEXT)
 
-    # Fold accents (Café -> CAFE), keep A-Z, single spaces, and Æ (which MIM
-    # draws as its own glyph rather than turning into AE).
+    # Preserve Norwegian/Danish/Icelandic letters as themselves; fold other
+    # accents (Café -> CAFE), keep A-Z and single spaces.
     chars: list[str] = []
     skipped: list[str] = []
-    for ch in fold_ascii_chars(raw):
-        if ch.isspace():
+    for original in raw:
+        if original.isspace():
             chars.append(" ")
-        elif ch in ("Æ", "æ"):
-            chars.append("Æ")
-        elif ch.isascii() and ch.isalpha():
-            chars.append(ch.upper())
-        else:
-            add_skipped(skipped, ch)
+            continue
+        upper = original.upper()
+        if upper in REGIONAL_CHARS:
+            chars.append(upper)
+            continue
+        for ch in fold_ascii_chars(original):
+            if ch.isspace():
+                chars.append(" ")
+            elif ch.isascii() and ch.isalpha():
+                chars.append(ch.upper())
+            else:
+                add_skipped(skipped, ch)
 
     normalized = " ".join("".join(chars).split())
     if not normalized:
@@ -211,20 +234,28 @@ def normalize_text(raw: str) -> tuple[str, list[str]]:
 
 
 def normalize_caption(raw: str, skipped: list[str]) -> str:
-    """Keep printable ASCII for a caption, folding accents/ligatures too."""
+    """Keep printable ASCII and regional letters for a caption."""
     if raw is None:
         return ""
     raw = str(raw)
     if len(raw) > 128:
         raise MimError("caption_too_long", "That bonus text is too long.", limit=MAX_CAPTION)
     chars: list[str] = []
-    for ch in fold_ascii_chars(raw):
-        if ch.isspace():
+    for original in raw:
+        if original.isspace():
             chars.append(" ")
-        elif " " <= ch <= "~" or ch in ("Æ", "æ"):
-            chars.append(ch)
+        elif original in REGIONAL_CHARS:
+            chars.append(original)
+        elif " " <= original <= "~":
+            chars.append(original)
         else:
-            add_skipped(skipped, ch)
+            for ch in fold_ascii_chars(original):
+                if ch.isspace():
+                    chars.append(" ")
+                elif " " <= ch <= "~" or ch in REGIONAL_CHARS:
+                    chars.append(ch)
+                else:
+                    add_skipped(skipped, ch)
     caption = " ".join("".join(chars).split())
     if len(caption) > MAX_CAPTION:
         raise MimError("caption_too_long", "That bonus text is too long.", limit=MAX_CAPTION)
@@ -272,13 +303,93 @@ def _render_plain(tool: str, text: str) -> tuple[list[str], int]:
     return rows, width
 
 
-def _render_with_ae(tool: str, text: str) -> tuple[list[str], int]:
-    """Render text containing Æ: normal runs via the font, Æ via AE_GLYPH.
+_CUSTOM_GLYPH_CACHE: dict[tuple[str, str], tuple[list[str], int]] = {}
 
-    Every glyph block is padded to a rectangle before joining, so the letters
-    after Æ stay on the same columns in every row instead of shearing with
-    Æ's shorter rows.
-    """
+
+def _pixels_to_rows(width: int, pixels: list[bytearray]) -> list[str]:
+    """Quantize a pixel grid back to the five Omarchy block characters."""
+    patterns = [(ch, set(offsets)) for ch, offsets in BLOCKS.items()]
+    rows: list[str] = []
+    for y0 in range(0, len(pixels), CELL_H):
+        row: list[str] = []
+        for x0 in range(0, width, CELL_W):
+            cell = set()
+            for dy in range(CELL_H):
+                for dx in range(CELL_W):
+                    y, x = y0 + dy, x0 + dx
+                    if y < len(pixels) and x < width and pixels[y][x]:
+                        cell.add((dx, dy))
+            best = " "
+            best_score = -99
+            for ch, offsets in patterns:
+                score = len(cell & offsets) - len(cell - offsets) - len(offsets - cell)
+                if score > best_score:
+                    best, best_score = ch, score
+            row.append(best)
+        rows.append("".join(row).rstrip())
+    while rows and rows[-1] == "":
+        rows.pop()
+    return rows
+
+
+def _center_fragment(fragment: str, width: int, shift: int = 0) -> str:
+    pad = max(0, (width - len(fragment)) // 2 + shift)
+    return " " * pad + fragment
+
+
+def _custom_glyph(tool: str, ch: str) -> tuple[list[str], int]:
+    key = (tool, ch)
+    if key in _CUSTOM_GLYPH_CACHE:
+        return _CUSTOM_GLYPH_CACHE[key]
+    if ch == "Æ":
+        result = (AE_GLYPH, AE_WIDTH)
+    else:
+        accent = None
+        base = ch
+        if ch in ACCENTED_GLYPHS:
+            accent, base = ACCENTED_GLYPHS[ch]
+        elif ch == "Ø":
+            base = "O"
+        elif ch == "Ð":
+            base = "D"
+        elif ch == "Þ":
+            base = "P"
+        rows, width = _render_plain(tool, base)
+        if ch == "Ø":
+            w, _h, pixels = ascii_to_pixels("\n".join(rows))
+            height = len(pixels)
+            for y in range(height):
+                x = round((height - 1 - y) * (w - 3) / max(1, height - 1))
+                for k in (0, 1):
+                    if 0 <= x + k < w:
+                        pixels[y][x + k] = 1
+            rows = _pixels_to_rows(w, pixels)
+            width = max((len(r) for r in rows), default=0)
+        elif ch == "Ð":
+            w, _h, pixels = ascii_to_pixels("\n".join(rows))
+            mid = len(pixels) // 2
+            for y in range(max(0, mid - 2), min(len(pixels), mid + 4)):
+                for x in range(0, min(w, w // 2 + 2)):
+                    pixels[y][x] = 1
+            rows = _pixels_to_rows(w, pixels)
+            width = max((len(r) for r in rows), default=0)
+        if accent == "acute":
+            rows = [_center_fragment("▄██", width, 1)] + rows
+        elif accent == "umlaut":
+            rows = [_center_fragment("██ ██", width)] + rows
+        elif accent == "ring":
+            rows = [
+                _center_fragment("▄██▄", width),
+                _center_fragment("█  █", width),
+                _center_fragment("▀██▀", width),
+            ] + rows
+        result = (rows, width)
+    _CUSTOM_GLYPH_CACHE[key] = result
+    return result
+
+
+def _render_with_custom(tool: str, text: str) -> tuple[list[str], int]:
+    """Render text with custom glyphs for regional letters alongside the font."""
     blocks: list[tuple[list[str], int]] = []
     spaces_before: list[int] = []
     pending_spaces = 0
@@ -290,14 +401,15 @@ def _render_with_ae(tool: str, text: str) -> tuple[list[str], int]:
             pending_spaces += 1
             i += 1
             continue
-        if ch == "Æ":
-            blocks.append((AE_GLYPH, AE_WIDTH))
+        if ch in CUSTOM_LETTERS:
+            rows, width = _custom_glyph(tool, ch)
+            blocks.append((rows, width))
             spaces_before.append(pending_spaces)
             pending_spaces = 0
             i += 1
             continue
         end = i
-        while end < length and text[end] not in (" ", "Æ"):
+        while end < length and text[end] not in (" ",) and text[end] not in CUSTOM_LETTERS:
             end += 1
         run = text[i:end]
         rows, width = _render_plain(tool, run)
@@ -318,7 +430,9 @@ def _render_with_ae(tool: str, text: str) -> tuple[list[str], int]:
             if index > 0:
                 gap = AE_LETTER_GAP + spaces_before[index] * AE_SPACE_EXTRA
                 line.append(" " * gap)
-            line.append((rows[y] if y < len(rows) else "").ljust(width))
+            pad_top = height - len(rows)
+            text_row = rows[y - pad_top] if y >= pad_top else ""
+            line.append(text_row.ljust(width))
         out.append("".join(line).rstrip())
 
     while out and out[-1] == "":
@@ -327,8 +441,8 @@ def _render_with_ae(tool: str, text: str) -> tuple[list[str], int]:
 
 
 def render_raw(tool: str, text: str) -> tuple[list[str], int]:
-    if "Æ" in text:
-        return _render_with_ae(tool, text)
+    if any(ch in CUSTOM_LETTERS for ch in text):
+        return _render_with_custom(tool, text)
     return _render_plain(tool, text)
 
 
