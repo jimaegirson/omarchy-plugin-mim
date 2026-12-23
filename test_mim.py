@@ -193,6 +193,14 @@ class HelperArtifactTests(unittest.TestCase):
         self.assertIn("d73eb9bf983607a166eec51f18bfeed8eae70b43", readme)
         self.assertIn("--detach", readme)
         self.assertNotIn("sudo install -o root -g root -m 0755 helper/mim_helper.py", readme)
+        qml = (HERE / "BarWidget.qml").read_text(encoding="utf-8")
+        self.assertIn(mim.HELPER_SHA256, qml)
+        self.assertIn("d73eb9bf983607a166eec51f18bfeed8eae70b43", qml)
+        self.assertIn("sha256sum -c -", qml)
+        self.assertIn("function copyHelperInstall()", qml)
+        self.assertIn("| wl-copy", qml)
+        self.assertIn('strings.t("panel.system.installHelper")', qml)
+        self.assertNotIn("Quickshell.execDetached([\"sudo", qml)
 
     def test_helper_installed_requires_root_owned_nonwritable_and_hash(self):
         with tempfile.TemporaryDirectory(prefix="mim-helper-check-") as raw:

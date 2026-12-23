@@ -120,9 +120,13 @@ elevate to create the root-owned directory and copy the file to the fixed path
 that the installed file is a regular, root-owned, non-writable executable **and**
 that its SHA-256 matches the reviewed helper hash before enabling the
 login/boot buttons; without it those buttons are disabled and the rest of MIM
-works normally. When a new plugin release updates the helper, repeat the
-installation from that release's reviewed commit. To remove the helper later,
-run `sudo rm -f /usr/local/libexec/mim-helper`.
+works normally. While the helper is missing, the login/boot section also shows
+a non-privileged **Copy helper install** button that copies these pinned,
+hash-verified commands to the clipboard so you can paste and run them in a
+terminal; MIM itself never runs `sudo` or installs the helper. When a new
+plugin release updates the helper, repeat the installation from that release's
+reviewed commit. To remove the helper later, run
+`sudo rm -f /usr/local/libexec/mim-helper`.
 
 Once installed, the **Login & boot logo** row can apply the current draft
 (wordmark + bonus text) using the same five-band accent shading and caption

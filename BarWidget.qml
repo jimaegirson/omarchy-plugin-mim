@@ -59,6 +59,8 @@ BarWidget {
   property bool helperInstalled: false
   property string helperStdout: ""
   property string helperStderr: ""
+  readonly property string helperCommit: "d73eb9bf983607a166eec51f18bfeed8eae70b43"
+  readonly property string helperSha256: "4fa25fba279a014a460c35006366b0236ad63fa9250a018bfcf56bf014591ca5"
   property string resetStdout: ""
   property string resetStderr: ""
 
@@ -67,6 +69,7 @@ BarWidget {
   readonly property string statusText: {
     if (statusKind === "applied") return strings.t("panel.status.applied").arg(statusArg)
     if (statusKind === "reset") return strings.t("panel.status.reset")
+    if (statusKind === "helperCopied") return strings.t("panel.status.helperCopied")
     if (statusKind === "error") return errorLabel(statusCode, Number(statusArg) || 32)
     return ""
   }
@@ -447,6 +450,28 @@ BarWidget {
     if (root.helperStderr !== "")
       console.warn("mim helper-status:", root.helperStderr.trim())
     root.helperInstalled = !!(parsed && parsed.ok === true && parsed.installed === true)
+  }
+
+  // The install button only copies the pinned, hash-verified shell commands
+  // to the clipboard; MIM itself never runs sudo or installs the helper.
+  function helperInstallCommand() {
+    return [
+      "MIM_COMMIT=" + root.helperCommit,
+      "MIM_SRC=\"$(mktemp -d)\"",
+      "git clone https://github.com/jimaegirson/omarchy-plugin-mim.git \"$MIM_SRC\"",
+      "git -C \"$MIM_SRC\" checkout --detach \"$MIM_COMMIT\"",
+      "echo \"" + root.helperSha256 + "  $MIM_SRC/helper/mim_helper.py\" | sha256sum -c -",
+      "sudo install -d -o root -g root -m 0755 /usr/local/libexec",
+      "sudo install -o root -g root -m 0755 \"$MIM_SRC/helper/mim_helper.py\" /usr/local/libexec/mim-helper"
+    ].join("\n")
+  }
+
+  function copyHelperInstall() {
+    if (!root.bar) return
+    root.statusKind = "helperCopied"
+    root.statusCode = ""
+    root.statusArg = ""
+    root.bar.run("printf %s " + Util.shellQuote(root.helperInstallCommand()) + " | wl-copy")
   }
 
   function prepareSystemLogo(scope) {
@@ -1031,6 +1056,20 @@ BarWidget {
           font.family: Style.font.family
           font.pixelSize: Style.font.caption
           wrapMode: Text.WordWrap
+        }
+
+        Button {
+          id: installHelperButton
+          visible: !root.helperInstalled
+          text: strings.t("panel.system.installHelper")
+          tooltipText: strings.t("panel.tooltip.installHelper")
+          foreground: Commons.Color.popups.text
+          accent: Commons.Color.accent
+          bordered: true
+          focusable: true
+          enabled: !root.busy
+          opacity: enabled ? 1 : 0.45
+          onClicked: root.copyHelperInstall()
         }
       }
 
