@@ -108,6 +108,21 @@ an Omarchy update can overwrite it with the stock version; re-apply from MIM
 after an update. These buttons require the new Omarchy 4.0+ splash UI and report
 an error on older layouts that have no splash `Logo.qml`.
 
+**How the privileged step stays contained.** `mim.py`, running as your normal
+user, only produces a small base64url layout payload — the composed
+block-character art and the caption strings, never QML or code. `BarWidget.qml`
+embeds the complete root installer script and runs it as
+`sudo /usr/bin/python3 -I -c '<script>' --scope … --payload …`, so after you
+authenticate, root executes only the root-owned system Python with an immutable
+command line. It never reads an executable or QML file from the user-writable
+plugin directory or from a staged path. The installer strictly validates the
+payload (allowed characters, row/column limits, caption lengths, numeric
+placements) and generates `Logo.qml` itself from a fixed template: captions are
+JSON-encoded, and the SVG path is derived only from the five block characters.
+A tampered payload can therefore change only the wordmark or captions, never the
+QML code. Boot sync always invokes the fixed root-owned
+`/usr/bin/omarchy-boot-sync-initcpio`.
+
 Long names wrap at word boundaries into up to three centered lines (128
 columns per line, matching the screensaver's usual canvas). The main wordmark
 draws **A–Z, Æ, and spaces**; digits and punctuation in the name are skipped
@@ -131,9 +146,10 @@ middle, and the two footer captions tucked into the bottom corners.
 - **Login/Boot logo only:** the new Omarchy 4.0+ splash UI
   (`/usr/share/omarchy/default/splash/ui/Logo.qml`), an installed floating
   terminal (`omarchy-launch-floating-terminal-with-presentation`),
-  `omarchy-boot-sync-initcpio` for boot rebuilds, and your `sudo` password when
-  you click one of those buttons. The privileged step runs in a visible
-  terminal and writes the fixed package path, its stock backup under
+  `omarchy-boot-sync-initcpio` for boot rebuilds, the root-owned system
+  `/usr/bin/python3` for the inline root installer, and your `sudo` password
+  when you click one of those buttons. The privileged step runs in a visible
+  terminal and writes only the fixed package path, its stock backup under
   `/var/lib/omarchy/mim/`, and — for boot — rebuilds the boot images.
 - No network access. Screensaver, PNG and preview actions run as your normal
   user.
@@ -148,13 +164,18 @@ middle, and the two footer captions tucked into the bottom corners.
 - `BarWidget.qml` — the MIM bar button, live preview, bonus text fields, and
   keyboard-focusable `KeyboardPanel` UI (so the name field takes typing as
   soon as the card opens).
-- `mim.py` — standard-library helper: normalizes text and captions, calls
-  `omarchy-ascii`, draws the custom Æ glyph and joins it into the wordmark,
-  lays out wrapped lines and caption placement, rasterizes PNG via
+- `mim.py` — standard-library user-level helper: normalizes text and captions,
+  calls `omarchy-ascii`, draws the custom Æ glyph and joins it into the
+  wordmark, lays out wrapped lines and caption placement, rasterizes PNG via
   `rsvg-convert` (falling back to ImageMagick), stages drafts for Preview,
-  generates the splash `Logo.qml`, installs/restores the login/boot logo as
-  root in the sudo terminal, writes files atomically, and resets from
-  Omarchy's stock logo.
+  builds the validated layout payload for the login/boot logo, writes files
+  atomically, and resets from Omarchy's stock logo.
+- `mim_installer.py` — the root installer embedded verbatim in `BarWidget.qml`
+  (verified by `test_mim.py`): validates the layout payload, generates the
+  splash `Logo.qml` from a fixed template, backs up/restores the stock file,
+  and runs the fixed `omarchy-boot-sync-initcpio` for boot rebuilds. Root runs
+  it only as an inline `python3 -I -c` script, never as a file from the plugin
+  directory.
 - `i18n/en.json` — English strings (Omarchy `Commons.Translations`; other
   languages can be added as sibling JSON catalogs).
 - `test_mim.py` — regression tests (`python3 test_mim.py`).
@@ -180,8 +201,9 @@ middle, and the two footer captions tucked into the bottom corners.
   screensaver's own font), so the PNG mirrors the screensaver lockup.
 - Reset restores `/usr/share/omarchy/logo.txt`, matching
   `omarchy branding screensaver reset`.
-- The staged login logo lives at
-  `~/.config/omarchy/mim/login/Logo.qml`; the installed copy is
+- There is no staged `Logo.qml` file: the only login/boot inputs are the inline
+  root installer script embedded in `BarWidget.qml` and the validated layout
+  payload passed on its command line. The installed copy is
   `/usr/share/omarchy/default/splash/ui/Logo.qml` and the stock backup is
   `/var/lib/omarchy/mim/Logo.stock.qml`. Only the `Login logo`, `Login + Boot`
   and `Stock logo` buttons write those paths, and only after you authenticate
