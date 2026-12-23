@@ -59,7 +59,7 @@ BarWidget {
   property bool helperInstalled: false
   property string helperStdout: ""
   property string helperStderr: ""
-  readonly property string helperCommit: "386fad3db8c65f379a72fd2ba6a76d5760ae5e0e"
+  readonly property string helperCommit: "5d9170f70e0a266f88a1467bb8edffbe0e6aafed"
   readonly property string helperSha256: "017f9fcd1905dc196418c50d5fd5f4f6b6cf34de79b48f51fa1c739ca345ed5c"
   property string resetStdout: ""
   property string resetStderr: ""

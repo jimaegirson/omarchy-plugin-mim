@@ -218,7 +218,7 @@ class HelperArtifactTests(unittest.TestCase):
         qml = (HERE / "BarWidget.qml").read_text(encoding="utf-8")
         self.assertIn(mim.HELPER_SHA256, qml)
         self.assertIn(mim.HELPER_COMMIT, qml)
-        self.assertEqual(mim.HELPER_COMMIT, "386fad3db8c65f379a72fd2ba6a76d5760ae5e0e")
+        self.assertEqual(mim.HELPER_COMMIT, "5d9170f70e0a266f88a1467bb8edffbe0e6aafed")
         self.assertIn("sha256sum -c -", qml)
         self.assertIn("function copyHelperInstall()", qml)
         self.assertIn("| wl-copy", qml)

@@ -108,7 +108,7 @@ fixed reviewed commit, and verify its SHA-256 before the privileged copy:
 ```bash
 (
   set -euo pipefail
-  MIM_COMMIT=386fad3db8c65f379a72fd2ba6a76d5760ae5e0e
+  MIM_COMMIT=5d9170f70e0a266f88a1467bb8edffbe0e6aafed
   MIM_SRC="$(mktemp -d)"
   trap 'rm -rf "$MIM_SRC"' EXIT
   git clone https://github.com/jimaegirson/omarchy-plugin-mim.git "$MIM_SRC"
