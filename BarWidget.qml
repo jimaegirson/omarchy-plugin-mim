@@ -42,8 +42,9 @@ BarWidget {
   // Apply / preview / reset state.
   property bool applying: false
   property bool previewing: false
+  property bool systemPreparing: false
   property bool resetting: false
-  readonly property bool busy: applying || previewing || resetting
+  readonly property bool busy: applying || previewing || systemPreparing || resetting
   property string skippedText: ""
   property string statusKind: ""
   property string statusCode: ""
@@ -52,6 +53,9 @@ BarWidget {
   property string applyStderr: ""
   property string stageStdout: ""
   property string stageStderr: ""
+  property string logoPrepareStdout: ""
+  property string logoPrepareStderr: ""
+  property string pendingLogoScope: ""
   property string resetStdout: ""
   property string resetStderr: ""
 
@@ -421,6 +425,84 @@ BarWidget {
     root.bar.run("omarchy-launch-screensaver force --input " + Util.shellQuote(draft))
   }
 
+  // ---- Login / boot logo (Omarchy 4.0+ splash UI) -----------------------
+  // The splash UI (boot splash, login greeter, desktop startup cover) draws
+  // /usr/share/omarchy/default/splash/ui/Logo.qml. That file is root-owned,
+  // so MIM stages its replacement as the user and opens a visible floating
+  // terminal where sudo installs it and, for boot, rebuilds the boot images.
+  function prepareSystemLogo(scope) {
+    if (root.busy) return
+    if (scope === "reset") {
+      root.launchLogoInstaller("reset", "")
+      return
+    }
+    var raw = String(root.inputText || "").trim()
+    if (raw === "") {
+      root.statusKind = "error"
+      root.statusCode = "empty"
+      root.statusArg = ""
+      return
+    }
+    previewDebounce.stop()
+    root.systemPreparing = true
+    root.pendingLogoScope = scope
+    root.statusKind = ""
+    root.statusCode = ""
+    root.statusArg = ""
+    root.logoPrepareStdout = ""
+    root.logoPrepareStderr = ""
+    var args = [root.helperPath, "prepare-logo"]
+    root.appendCaptionArgs(args)
+    args.push("--", raw)
+    prepareLogoProc.command = args
+    prepareLogoProc.running = true
+  }
+
+  function finishPrepareLogo(exitCode) {
+    root.systemPreparing = false
+    var parsed = root.parseJson(root.logoPrepareStdout)
+    if (root.logoPrepareStderr !== "")
+      console.warn("mim prepare-logo:", root.logoPrepareStderr.trim())
+    if (!parsed) {
+      root.statusKind = "error"
+      root.statusCode = "generic"
+      root.statusArg = ""
+      return
+    }
+    if (parsed.ok !== true) {
+      root.statusKind = "error"
+      root.statusCode = String(parsed.error || "generic")
+      root.statusArg = String(parsed.limit || 32)
+      return
+    }
+    if (!root.popupOpen) return
+    var logo = String(parsed.logo || "")
+    var scope = root.pendingLogoScope
+    root.pendingLogoScope = ""
+    if (logo === "" || scope === "") {
+      root.statusKind = "error"
+      root.statusCode = "generic"
+      root.statusArg = ""
+      return
+    }
+    root.launchLogoInstaller(scope, logo)
+  }
+
+  function launchLogoInstaller(scope, logoPath) {
+    if (!root.bar) {
+      root.statusKind = "error"
+      root.statusCode = "generic"
+      root.statusArg = ""
+      return
+    }
+    var inner = "sudo " + Util.shellQuote(root.helperPath) + " apply-logo --scope " + scope
+    if (scope !== "reset")
+      inner += " --source " + Util.shellQuote(logoPath)
+    root.pendingLogoScope = ""
+    root.close()
+    root.bar.run("omarchy-launch-floating-terminal-with-presentation " + Util.shellQuote(inner))
+  }
+
   implicitWidth: button.implicitWidth
   implicitHeight: button.implicitHeight
 
@@ -505,6 +587,20 @@ BarWidget {
     stderr: StdioCollector {
       waitForEnd: true
       onStreamFinished: root.stageStderr = text
+    }
+  }
+
+  Process {
+    id: prepareLogoProc
+    running: false
+    onExited: function(exitCode) { root.finishPrepareLogo(exitCode) }
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: root.logoPrepareStdout = text
+    }
+    stderr: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: root.logoPrepareStderr = text
     }
   }
 
@@ -807,6 +903,74 @@ BarWidget {
           enabled: !root.busy
           opacity: enabled ? 1 : 0.45
           onClicked: root.resetBranding()
+        }
+      }
+
+      Column {
+        width: parent.width
+        spacing: Style.space(4)
+
+        Text {
+          textFormat: Text.PlainText
+          width: parent.width
+          text: strings.t("panel.system.title")
+          color: Commons.Color.popups.text
+          font.family: Style.font.family
+          font.pixelSize: Style.font.caption
+          font.bold: true
+        }
+
+        Row {
+          spacing: Style.space(8)
+
+          Button {
+            id: loginLogoButton
+            text: strings.t("panel.system.login")
+            tooltipText: strings.t("panel.tooltip.login")
+            foreground: Commons.Color.popups.text
+            accent: Commons.Color.accent
+            bordered: true
+            focusable: true
+            enabled: !root.busy && String(root.inputText || "").trim() !== ""
+            opacity: enabled ? 1 : 0.45
+            onClicked: root.prepareSystemLogo("login")
+          }
+
+          Button {
+            id: bootLogoButton
+            text: strings.t("panel.system.boot")
+            tooltipText: strings.t("panel.tooltip.boot")
+            foreground: Commons.Color.popups.text
+            accent: Commons.Color.accent
+            bordered: true
+            focusable: true
+            enabled: !root.busy && String(root.inputText || "").trim() !== ""
+            opacity: enabled ? 1 : 0.45
+            onClicked: root.prepareSystemLogo("boot")
+          }
+
+          Button {
+            id: stockLogoButton
+            text: strings.t("panel.system.reset")
+            tooltipText: strings.t("panel.tooltip.stock")
+            foreground: Commons.Color.popups.text
+            accent: Commons.Color.accent
+            bordered: true
+            focusable: true
+            enabled: !root.busy
+            opacity: enabled ? 1 : 0.45
+            onClicked: root.prepareSystemLogo("reset")
+          }
+        }
+
+        Text {
+          textFormat: Text.PlainText
+          width: parent.width
+          text: strings.t("panel.system.hint")
+          color: root.dimText
+          font.family: Style.font.family
+          font.pixelSize: Style.font.caption
+          wrapMode: Text.WordWrap
         }
       }
 

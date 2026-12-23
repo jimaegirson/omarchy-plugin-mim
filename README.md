@@ -83,6 +83,31 @@ paste chord), and the **Paste** button beside the name field. `Æ` is kept as
 `Æ`: `Ægirson` renders with a true Æ ligature in the main wordmark, and
 captions keep `Æ`/`æ` as typed. Other accented letters fold to ASCII.
 
+### Login & boot logo (Omarchy 4.0+)
+
+The new Omarchy splash UI draws its logo from
+`/usr/share/omarchy/default/splash/ui/Logo.qml` — the login greeter, the
+desktop startup cover, and (copied into the initramfs) the boot splash all use
+that one component. The **Login & boot logo** row in MIM can replace it with the
+current draft (wordmark + bonus text), keeping the stock five-band accent
+shading and using the Noto Sans Mono font the boot initramfs already carries.
+
+- **Login logo** — installs the current draft immediately for the login screen
+  and startup cover. It opens an Omarchy floating terminal and asks for your
+  password (`sudo`).
+- **Login + Boot** — does the same, then runs
+  `omarchy-boot-sync-initcpio` as root to rebuild the boot images so the boot
+  splash draws your wordmark too. This can take a minute; progress is shown in
+  the floating terminal.
+- **Stock logo** — restores Omarchy's original `Logo.qml` and rebuilds boot
+  images if needed. It also uses the floating sudo terminal.
+
+The stock `Logo.qml` is backed up to `/var/lib/omarchy/mim/Logo.stock.qml` the
+first time a MIM logo is installed. Because the logo component is package-owned,
+an Omarchy update can overwrite it with the stock version; re-apply from MIM
+after an update. These buttons require the new Omarchy 4.0+ splash UI and report
+an error on older layouts that have no splash `Logo.qml`.
+
 Long names wrap at word boundaries into up to three centered lines (128
 columns per line, matching the screensaver's usual canvas). The main wordmark
 draws **A–Z, Æ, and spaces**; digits and punctuation in the name are skipped
@@ -103,11 +128,19 @@ middle, and the two footer captions tucked into the bottom corners.
   PNG; MIM uses `rsvg-convert` first and falls back to `magick`.
 - **JetBrains Mono Nerd Font** (Omarchy's default monospace font, with a plain
   monospace fallback) for the caption glyphs in the PNG.
-- No network access; everything runs with your normal user permissions.
-- MIM writes only when you press **Make it mine** or **Reset**: it updates
-  `~/.config/omarchy/branding/screensaver.txt`, saves PNG/TXT copies in
-  `~/Pictures/mim/`, and uses `$XDG_RUNTIME_DIR/mim/` for live preview drafts.
-  **Preview** does not modify `screensaver.txt`.
+- **Login/Boot logo only:** the new Omarchy 4.0+ splash UI
+  (`/usr/share/omarchy/default/splash/ui/Logo.qml`), an installed floating
+  terminal (`omarchy-launch-floating-terminal-with-presentation`),
+  `omarchy-boot-sync-initcpio` for boot rebuilds, and your `sudo` password when
+  you click one of those buttons. The privileged step runs in a visible
+  terminal and writes the fixed package path, its stock backup under
+  `/var/lib/omarchy/mim/`, and — for boot — rebuilds the boot images.
+- No network access. Screensaver, PNG and preview actions run as your normal
+  user.
+- MIM writes the screensaver/branding files only when you press **Make it
+  mine** or **Reset**: it updates `~/.config/omarchy/branding/screensaver.txt`,
+  saves PNG/TXT copies in `~/Pictures/mim/`, and uses `$XDG_RUNTIME_DIR/mim/`
+  for live preview drafts. **Preview** does not modify `screensaver.txt`.
 
 ## Files
 
@@ -119,7 +152,9 @@ middle, and the two footer captions tucked into the bottom corners.
   `omarchy-ascii`, draws the custom Æ glyph and joins it into the wordmark,
   lays out wrapped lines and caption placement, rasterizes PNG via
   `rsvg-convert` (falling back to ImageMagick), stages drafts for Preview,
-  writes files atomically, and resets from Omarchy's stock logo.
+  generates the splash `Logo.qml`, installs/restores the login/boot logo as
+  root in the sudo terminal, writes files atomically, and resets from
+  Omarchy's stock logo.
 - `i18n/en.json` — English strings (Omarchy `Commons.Translations`; other
   languages can be added as sibling JSON catalogs).
 - `test_mim.py` — regression tests (`python3 test_mim.py`).
@@ -145,6 +180,12 @@ middle, and the two footer captions tucked into the bottom corners.
   screensaver's own font), so the PNG mirrors the screensaver lockup.
 - Reset restores `/usr/share/omarchy/logo.txt`, matching
   `omarchy branding screensaver reset`.
+- The staged login logo lives at
+  `~/.config/omarchy/mim/login/Logo.qml`; the installed copy is
+  `/usr/share/omarchy/default/splash/ui/Logo.qml` and the stock backup is
+  `/var/lib/omarchy/mim/Logo.stock.qml`. Only the `Login logo`, `Login + Boot`
+  and `Stock logo` buttons write those paths, and only after you authenticate
+  in the floating terminal.
 - In a vertical (left/right) bar the button collapses to **M** so it fits the
   narrow slot; click it for the same full card.
 

@@ -234,6 +234,66 @@ class CliIntegrationTests(unittest.TestCase):
         paths = {first["png"], second["png"], plain["png"]}
         self.assertEqual(len(paths), 3)
 
+    def test_prepare_logo_writes_splash_logo_qml(self):
+        proc, data = self.run_mim(
+            "prepare-logo", "--top-left", "Primordial Sage Twins",
+            "--bottom-right", "Trademark", "--", "Ægirson",
+        )
+        self.assertEqual(proc.returncode, 0, data)
+        self.assertTrue(data["ok"])
+        logo = Path(data["logo"])
+        self.assertEqual(logo, self.home / ".config" / "omarchy" / "mim" / "login" / "Logo.qml")
+        text = logo.read_text(encoding="utf-8")
+        self.assertTrue(text.startswith(mim.LOGO_MARKER + "\n"))
+        self.assertIn("import QtQuick.Shapes", text)
+        self.assertIn("property color color", text)
+        self.assertIn("FontLoader", text)
+        self.assertIn(mim.SPLASH_FONT_URL, text)
+        self.assertIn("Primordial Sage Twins", text)
+        self.assertIn("Trademark", text)
+        self.assertIn("path: logo.wordmarkPath", text)
+        self.assertIn("ShapePath", text)
+        self.assertIn("color: logo.bands[0].color", text)
+
+    def test_install_and_restore_logo_file_round_trip(self):
+        with tempfile.TemporaryDirectory(prefix="mim-logo-test-") as raw:
+            root = Path(raw)
+            target = root / "ui" / "Logo.qml"
+            backup = root / "state" / "Logo.stock.qml"
+            stage = root / "staged.qml"
+            target.parent.mkdir(parents=True)
+            stock = "import QtQuick\nItem { property color color }\n"
+            target.write_text(stock, encoding="utf-8")
+            stage.write_text(mim.LOGO_MARKER + "\nItem { }\n", encoding="utf-8")
+
+            mim.install_logo_file(target, backup, stage)
+            self.assertEqual(backup.read_text(encoding="utf-8"), stock)
+            self.assertTrue(target.read_text(encoding="utf-8").startswith(mim.LOGO_MARKER))
+
+            # Replacing a MIM logo again keeps the original stock backup.
+            stage.write_text(mim.LOGO_MARKER + "\nItem { property int two: 1 }\n", encoding="utf-8")
+            mim.install_logo_file(target, backup, stage)
+            self.assertEqual(backup.read_text(encoding="utf-8"), stock)
+            self.assertIn("two: 1", target.read_text(encoding="utf-8"))
+
+            self.assertTrue(mim.restore_logo_file(target, backup))
+            self.assertEqual(target.read_text(encoding="utf-8"), stock)
+            self.assertFalse(mim.restore_logo_file(target, backup))
+
+            # A newer stock Logo.qml is never overwritten by Reset.
+            newer_stock = "import QtQuick\n// newer stock\nItem { }\n"
+            target.write_text(newer_stock, encoding="utf-8")
+            self.assertFalse(mim.restore_logo_file(target, backup))
+            self.assertEqual(target.read_text(encoding="utf-8"), newer_stock)
+
+            # A staged file that is not MIM-managed is refused untouched.
+            bad = root / "bad.qml"
+            bad.write_text("import QtQuick\nItem {}\n", encoding="utf-8")
+            with self.assertRaises(mim.MimError) as ctx:
+                mim.install_logo_file(target, backup, bad)
+            self.assertEqual(ctx.exception.code, "logo_source")
+            self.assertEqual(target.read_text(encoding="utf-8"), newer_stock)
+
     def test_errors_are_codes_not_markup(self):
         proc, data = self.run_mim("preview", "--", "123 !!!")
         self.assertNotEqual(proc.returncode, 0)
