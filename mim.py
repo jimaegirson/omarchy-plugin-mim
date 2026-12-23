@@ -9,23 +9,16 @@ top/bottom right of the wordmark. Then it can:
   * preview the lockup as a transparent PNG for the popup,
   * apply it to ~/.config/omarchy/branding/screensaver.txt,
   * save a transparent white PNG (and the ASCII source) under ~/Pictures/mim/,
-  * restore Omarchy's stock screensaver wordmark,
-  * prepare a small, validated layout payload for the matching Omarchy 4.0+
-    login, startup-cover and boot-splash Logo.qml. The payload is not QML and
-    is not executed: mim_installer.py, embedded in BarWidget.qml and run by
-    root as an immutable inline script, validates it and generates the QML
-    itself.
+  * restore Omarchy's stock screensaver wordmark.
 
-The helper runs as the normal user. It only reads its text argument, writes
-the files named above, and runs fixed local tools (omarchy-ascii and
-rsvg-convert, with magick as a fallback). No shell is involved in handling
-user text.
+The helper only reads its text argument, writes the files named above, and
+runs fixed local tools (omarchy-ascii and rsvg-convert, with magick as a
+fallback). No shell is involved in handling user text.
 """
 
 from __future__ import annotations
 
 import argparse
-import base64
 import hashlib
 import json
 import os
@@ -82,10 +75,6 @@ AE_GLYPH = [
 AE_WIDTH = max(len(row) for row in AE_GLYPH)
 AE_LETTER_GAP = 2   # blank columns between Æ and neighbouring glyph blocks
 AE_SPACE_EXTRA = 5  # a space adds roughly one font space glyph's width
-
-# Layout payload version understood by mim_installer.py (embedded in
-# BarWidget.qml and run by root as an inline script).
-LOGO_PAYLOAD_VERSION = 1
 
 # omarchy-ascii uses these five block characters, one cell each.
 BLOCKS = {
@@ -507,8 +496,9 @@ def ascii_to_pixels(ascii_text: str) -> tuple[int, int, list[bytearray]]:
     return width, height, pixels
 
 
-def pixel_path(width: int, pixels: list[bytearray]) -> str:
-    """SVG path data for the block art, in padded subpixel units."""
+def make_svg(width: int, height: int, pixels: list[bytearray], color: str, placements: list[dict] | None = None) -> str:
+    total_w = width + 2 * PNG_PAD
+    total_h = height + 2 * PNG_PAD
     parts: list[str] = []
     for y, row in enumerate(pixels):
         x = 0
@@ -521,13 +511,6 @@ def pixel_path(width: int, pixels: list[bytearray]) -> str:
                 x += 1
             run = x - start
             parts.append(f"M{start + PNG_PAD} {y + PNG_PAD}h{run}v1h-{run}z")
-    return "".join(parts)
-
-
-def make_svg(width: int, height: int, pixels: list[bytearray], color: str, placements: list[dict] | None = None) -> str:
-    total_w = width + 2 * PNG_PAD
-    total_h = height + 2 * PNG_PAD
-    parts = pixel_path(width, pixels)
 
     captions: list[str] = []
     font_stack = "JetBrainsMono Nerd Font, JetBrainsMono NF, monospace"
@@ -553,7 +536,7 @@ def make_svg(width: int, height: int, pixels: list[bytearray], color: str, place
         f'<svg xmlns="http://www.w3.org/2000/svg" '
         f'width="{total_w * PNG_SCALE}" height="{total_h * PNG_SCALE}" '
         f'viewBox="0 0 {total_w} {total_h}">'
-        f'<path fill="{color}" d="{parts}"/>'
+        f'<path fill="{color}" d="{"".join(parts)}"/>'
         f'{"".join(captions)}</svg>\n'
     )
 
@@ -790,54 +773,6 @@ def command_stage(args: argparse.Namespace) -> int:
         return fail("write_failed", f"Staging the preview failed: {exc}")
 
 
-def encode_logo_payload(ascii_text: str, placements: list[dict]) -> str:
-    """Encode the composed layout as base64url JSON for mim_installer.py.
-
-    This is data only (block art and caption strings), never QML. The root
-    installer validates it and generates the QML itself.
-    """
-    data = {
-        "v": LOGO_PAYLOAD_VERSION,
-        "ascii": ascii_text,
-        "placements": [
-            {
-                "text": str(p.get("text", "")),
-                "col": int(p.get("col", 0)),
-                "row": int(p.get("row", 0)),
-                "anchor": "end" if p.get("anchor") == "end" else "start",
-            }
-            for p in placements
-            if str(p.get("text", ""))
-        ],
-    }
-    raw = json.dumps(data, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
-    return base64.urlsafe_b64encode(raw).decode("ascii").rstrip("=")
-
-
-def command_prepare_logo(args: argparse.Namespace) -> int:
-    """Return the validated layout payload for the login/boot installer."""
-    try:
-        tool = find_ascii_tool()
-        normalized, skipped, captions, ascii_text, cols, rows, line_count, placements = build_composition(args, tool)
-        payload = encode_logo_payload(ascii_text, placements)
-        emit({
-            "ok": True,
-            "ascii": ascii_text,
-            "text": normalized,
-            "captions": captions,
-            "skipped": skipped,
-            "cols": cols,
-            "rows": rows,
-            "lines": line_count,
-            "payload": payload,
-        })
-        return 0
-    except MimError as exc:
-        return fail(exc.code, exc.message, **exc.extra)
-    except Exception as exc:
-        return fail("write_failed", f"Preparing the login logo failed: {exc}")
-
-
 def command_reset(_args: argparse.Namespace) -> int:
     try:
         stock = stock_logo_path()
@@ -879,11 +814,6 @@ def build_parser() -> argparse.ArgumentParser:
     add_caption_options(stage)
     stage.add_argument("text")
     stage.set_defaults(func=command_stage)
-
-    prepare_logo = sub.add_parser("prepare-logo")
-    add_caption_options(prepare_logo)
-    prepare_logo.add_argument("text")
-    prepare_logo.set_defaults(func=command_prepare_logo)
 
     reset = sub.add_parser("reset")
     reset.set_defaults(func=command_reset)
