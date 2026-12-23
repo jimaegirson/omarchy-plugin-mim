@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "jimaegirson.mim",
   "name": "MIM — Make It Mine",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "author": "Jim Ægirson",
   "license": "MIT",
   "description": "Type a phrase and turn it into an Omarchy-style screensaver wordmark, with corner bonus text and a transparent PNG saved for other uses.",

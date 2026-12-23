@@ -6,6 +6,7 @@ Run from the plugin folder with:  python3 test_mim.py
 
 import base64
 import contextlib
+import hashlib
 import importlib.util
 import io
 import json
@@ -182,20 +183,38 @@ class HelperArtifactTests(unittest.TestCase):
         self.assertNotIn("/usr/bin/python3 -I -c", qml)
         self.assertNotIn("--source", qml)
 
-    def test_helper_installed_requires_root_owned_nonwritable_executable(self):
-        regular = stat.S_IFREG | 0o755
-        with mock.patch.object(mim.os, "lstat", return_value=mock.Mock(st_mode=regular, st_uid=0)):
-            self.assertTrue(mim.helper_is_installed())
-        with mock.patch.object(mim.os, "lstat", return_value=mock.Mock(st_mode=regular, st_uid=1000)):
-            self.assertFalse(mim.helper_is_installed())
-        with mock.patch.object(mim.os, "lstat", return_value=mock.Mock(st_mode=stat.S_IFREG | 0o775, st_uid=0)):
-            self.assertFalse(mim.helper_is_installed())
-        with mock.patch.object(mim.os, "lstat", return_value=mock.Mock(st_mode=stat.S_IFREG | 0o644, st_uid=0)):
-            self.assertFalse(mim.helper_is_installed())
-        with mock.patch.object(mim.os, "lstat", return_value=mock.Mock(st_mode=stat.S_IFLNK | 0o777, st_uid=0)):
-            self.assertFalse(mim.helper_is_installed())
-        with mock.patch.object(mim.os, "lstat", side_effect=FileNotFoundError):
-            self.assertFalse(mim.helper_is_installed())
+    def test_helper_hash_matches_source_and_readme_verification(self):
+        source = HELPER_PY.read_bytes()
+        digest = hashlib.sha256(source).hexdigest()
+        self.assertEqual(mim.HELPER_SHA256, digest)
+        readme = (HERE / "README.md").read_text(encoding="utf-8")
+        self.assertIn(digest, readme)
+        self.assertIn("sha256sum -c -", readme)
+        self.assertIn("d73eb9bf983607a166eec51f18bfeed8eae70b43", readme)
+        self.assertIn("--detach", readme)
+        self.assertNotIn("sudo install -o root -g root -m 0755 helper/mim_helper.py", readme)
+
+    def test_helper_installed_requires_root_owned_nonwritable_and_hash(self):
+        with tempfile.TemporaryDirectory(prefix="mim-helper-check-") as raw:
+            copy = Path(raw) / "mim-helper"
+            copy.write_bytes(HELPER_PY.read_bytes())
+            regular = stat.S_IFREG | 0o755
+            with mock.patch.object(mim.os, "lstat", return_value=mock.Mock(st_mode=regular, st_uid=0)):
+                self.assertTrue(mim.helper_is_installed(copy))
+            with mock.patch.object(mim.os, "lstat", return_value=mock.Mock(st_mode=regular, st_uid=1000)):
+                self.assertFalse(mim.helper_is_installed(copy))
+            with mock.patch.object(mim.os, "lstat", return_value=mock.Mock(st_mode=stat.S_IFREG | 0o775, st_uid=0)):
+                self.assertFalse(mim.helper_is_installed(copy))
+            with mock.patch.object(mim.os, "lstat", return_value=mock.Mock(st_mode=stat.S_IFREG | 0o644, st_uid=0)):
+                self.assertFalse(mim.helper_is_installed(copy))
+            with mock.patch.object(mim.os, "lstat", return_value=mock.Mock(st_mode=stat.S_IFLNK | 0o777, st_uid=0)):
+                self.assertFalse(mim.helper_is_installed(copy))
+            # A root-owned executable with different contents is rejected.
+            copy.write_bytes(HELPER_PY.read_bytes() + b"\n# tampered\n")
+            with mock.patch.object(mim.os, "lstat", return_value=mock.Mock(st_mode=regular, st_uid=0)):
+                self.assertFalse(mim.helper_is_installed(copy))
+            with mock.patch.object(mim.os, "lstat", side_effect=FileNotFoundError):
+                self.assertFalse(mim.helper_is_installed(copy / "missing"))
 
     def test_helper_rejects_malformed_payloads(self):
         bad = [

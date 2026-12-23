@@ -44,6 +44,8 @@ PNG_PAD = 2  # transparent padding around the artwork, in subpixels
 # it is a regular root-owned, non-writable executable before enabling the
 # login/boot buttons; root never runs anything from the plugin directory.
 HELPER_BIN = Path("/usr/local/libexec/mim-helper")
+HELPER_SHA256 = "4fa25fba279a014a460c35006366b0236ad63fa9250a018bfcf56bf014591ca5"
+HELPER_MAX_BYTES = 512 * 1024
 LOGO_PAYLOAD_VERSION = 1
 
 CELL_W = 2
@@ -782,7 +784,8 @@ def command_stage(args: argparse.Namespace) -> int:
 
 
 def helper_is_installed(path: Path | None = None) -> bool:
-    """True only for a regular, root-owned, non-writable executable helper."""
+    """True only when the installed helper is root-owned, non-writable,
+    executable, and its SHA-256 matches the reviewed helper source."""
     target = Path(path) if path is not None else HELPER_BIN
     try:
         st = os.lstat(target)
@@ -792,7 +795,15 @@ def helper_is_installed(path: Path | None = None) -> bool:
         return False
     if st.st_uid != 0 or (st.st_mode & 0o022) != 0:
         return False
-    return bool(st.st_mode & 0o111)
+    if not (st.st_mode & 0o111):
+        return False
+    try:
+        data = target.read_bytes()
+    except OSError:
+        return False
+    if len(data) > HELPER_MAX_BYTES:
+        return False
+    return hashlib.sha256(data).hexdigest() == HELPER_SHA256
 
 
 def encode_logo_payload(ascii_text: str, placements: list[dict]) -> str:

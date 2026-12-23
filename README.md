@@ -99,21 +99,30 @@ The new Omarchy splash UI draws its logo from
 `/usr/share/omarchy/default/splash/ui/Logo.qml` — the login greeter, the
 desktop startup cover, and (copied into the initramfs) the boot splash all use
 that one component. That file is root-owned, so MIM keeps the privileged part
-in a small root-owned helper that you install once yourself:
+in a small root-owned helper that you install once yourself. Install it from a
+fixed reviewed commit, and verify its SHA-256 before the privileged copy:
 
 ```bash
+MIM_COMMIT=d73eb9bf983607a166eec51f18bfeed8eae70b43
+git clone https://github.com/jimaegirson/omarchy-plugin-mim.git /tmp/mim-helper-src
+git -C /tmp/mim-helper-src checkout --detach "$MIM_COMMIT"
+echo "4fa25fba279a014a460c35006366b0236ad63fa9250a018bfcf56bf014591ca5  /tmp/mim-helper-src/helper/mim_helper.py" | sha256sum -c -
 sudo install -d -o root -g root -m 0755 /usr/local/libexec
-sudo install -o root -g root -m 0755 helper/mim_helper.py /usr/local/libexec/mim-helper
+sudo install -o root -g root -m 0755 /tmp/mim-helper-src/helper/mim_helper.py /usr/local/libexec/mim-helper
 ```
 
-Run those commands once from your plugin checkout (or any trusted copy of this
-repository). The first creates the root-owned directory; the second copies the
-audited helper (`helper/mim_helper.py`) to the fixed root-owned path
+Run those commands once from a terminal. Do not copy the helper from your live
+plugin checkout: plugin updates move that checkout. The commands check out the
+fixed reviewed commit (detached HEAD), verify that `helper/mim_helper.py`
+matches the reviewed SHA-256 (`sha256sum -c -` must print `OK`), and only then
+elevate to create the root-owned directory and copy the file to the fixed path
 `/usr/local/libexec/mim-helper` (mode `0755`, owned by `root:root`). MIM checks
-that it is a regular, root-owned, non-writable executable before enabling the
+that the installed file is a regular, root-owned, non-writable executable **and**
+that its SHA-256 matches the reviewed helper hash before enabling the
 login/boot buttons; without it those buttons are disabled and the rest of MIM
-works normally. To remove the helper later, run
-`sudo rm -f /usr/local/libexec/mim-helper`.
+works normally. When a new plugin release updates the helper, repeat the
+installation from that release's reviewed commit. To remove the helper later,
+run `sudo rm -f /usr/local/libexec/mim-helper`.
 
 Once installed, the **Login & boot logo** row can apply the current draft
 (wordmark + bonus text) using the same five-band accent shading and caption
