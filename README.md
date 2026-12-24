@@ -2,7 +2,18 @@
 
 An Omarchy shell bar plugin that turns a name or short phrase into an
 Omarchy-style block-letter wordmark and makes it yours. Optional bonus text can
-sit in the four corners around the wordmark.
+sit in the four corners around the wordmark, and Norwegian, Danish, Swedish and
+Icelandic letters (`Æ Ø Å Ä Þ Ð Á É Í Ó Ú Ý Ö`) are drawn in the same style.
+
+Use the wordmark as:
+
+- your **screensaver** wordmark (`~/.config/omarchy/branding/screensaver.txt`),
+- a **transparent PNG** (plus ASCII source) saved in `~/Pictures/mim/`,
+- with the optional root-owned helper: your **login/startup-cover and boot
+  splash logo** (`/usr/share/omarchy/default/splash/ui/Logo.qml`, with boot
+  images rebuilt for the boot splash), and your **terminal logo**
+  (`/usr/share/omarchy/logo.txt`, shown by `omarchy-show-logo`, e.g.
+  `omarchy update`).
 
 ## Screenshots
 
@@ -42,10 +53,19 @@ omarchy plugin disable jimaegirson.mim
 omarchy plugin remove jimaegirson.mim
 ```
 
-Removing the plugin does not touch your current screensaver wordmark. To put
-Omarchy's stock logo back, run `omarchy branding screensaver reset` before or
-after removing it. Saved PNGs and ASCII sources in `~/Pictures/mim/` are left
-alone; delete that folder yourself if you no longer want them.
+Removing the plugin does not touch what MIM already changed on your system:
+
+- To put Omarchy's stock **screensaver** wordmark back, run
+  `omarchy branding screensaver reset` before or after removing the plugin.
+- To restore the stock **splash** and **terminal** logos, click **Stock logo**
+  (or run `sudo /usr/local/libexec/mim-helper --scope reset`) before removing
+  the plugin and helper. The installed splash/terminal logos stay in place even
+  if you remove the plugin or helper.
+- Saved PNGs and ASCII sources in `~/Pictures/mim/` are left alone; delete that
+  folder yourself if you no longer want them.
+- To remove the optional root-owned helper itself, run
+  `sudo rm -f /usr/local/libexec/mim-helper`. The helper is not deleted by
+  `omarchy plugin remove`.
 
 ## What it does
 
@@ -82,19 +102,43 @@ Omarchy's stock wordmark back in `screensaver.txt` and clears the form; it
 never deletes your PNGs.
 
 Paste works with **Ctrl+V**, **Shift+Insert** (the Omarchy clipboard manager's
-paste chord), and the **Paste** button beside the name field. `Æ` is kept as
-`Æ`: `Ægirson` renders with a true Æ ligature in the main wordmark, and
-captions keep `Æ`/`æ` as typed. Other accented letters fold to ASCII.
+paste chord), and the **Paste** button beside the name field. Regional letters
+keep their identity: `Ægirson` uses a true Æ ligature, `Ø`/`Å`/`Ä`/`Þ`/`Ð` and
+the Icelandic accented letters get custom glyphs in the wordmark, and captions
+keep their original case (`æ ø å ä þ ð á é í ó ú ý ö` included). Accents outside
+that set fold to their base letter.
 
 Long names wrap at word boundaries into up to three centered lines (128
 columns per line, matching the screensaver's usual canvas). The main wordmark
-draws **A–Z, Æ, and spaces**; digits and punctuation in the name are skipped
-with a note in the popup. Captions keep their own case and punctuation.
+draws **A–Z, Æ, Ø, Å, Ä, Þ, Ð, Á, É, Í, Ó, Ú, Ý, Ö, and spaces**; digits and
+punctuation in the name are skipped with a note in the popup. Captions keep
+their own case and punctuation.
 
 Example: name `Ægirson` with Top left `Primordial Sage Twins`, Bottom left
 `Psychadelic Wizards`, and Bottom right `Trademark` produces the same kind of
 lockup as a hand-made wordmark: the title on the left, the giant name in the
 middle, and the two footer captions tucked into the bottom corners.
+
+## What MIM changes on your system
+
+Everything below happens only when you click the named button; nothing runs in
+the background and MIM makes no network requests.
+
+| Path / action | Changed by | When |
+| --- | --- | --- |
+| `~/.config/omarchy/branding/screensaver.txt` | MIM as your user | **Make it mine** writes your wordmark; **Reset** restores Omarchy's stock wordmark |
+| `~/Pictures/mim/<slug>.png` and `<slug>.txt` | MIM as your user | **Make it mine** saves the transparent PNG and ASCII source |
+| `$XDG_RUNTIME_DIR/mim/` | MIM as your user | Live preview PNG and temporary **Preview** draft only |
+| `/usr/share/omarchy/default/splash/ui/Logo.qml` | Root-owned helper (`sudo`) | **Login logo** / **Login + Boot** replaces the login greeter and startup-cover logo |
+| `/var/lib/omarchy/mim/Logo.stock.qml` | Root-owned helper (`sudo`) | First splash replacement saves Omarchy's stock `Logo.qml` for **Stock logo** |
+| `/usr/share/omarchy/logo.txt` | Root-owned helper (`sudo`) | **Terminal logo** replaces the logo shown by `omarchy-show-logo` (e.g. `omarchy update` screens) |
+| `/var/lib/omarchy/mim/logo.stock.txt` | Root-owned helper (`sudo`) | First terminal-logo replacement saves the stock `logo.txt` for **Stock logo** |
+| Boot images (initramfs/boot entries) | Root-owned helper (`sudo`) via fixed `/usr/bin/omarchy-boot-sync-initcpio` | **Login + Boot**; **Stock logo** when the splash logo was restored |
+| `/usr/local/libexec/mim-helper` | You, manually (`sudo install` from the pinned, checksum-verified helper commit) | One-time optional helper install via **Copy helper install** / README; MIM never runs `sudo` to install it |
+
+The screensaver and PNG features work without the optional root helper. The
+helper is a fixed root-owned executable; MIM only sends it validated data
+payloads, never plugin scripts or QML.
 
 ### Login & boot logo (Omarchy 4.0+, optional root helper)
 

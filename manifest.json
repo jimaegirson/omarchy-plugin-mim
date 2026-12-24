@@ -2,17 +2,17 @@
   "schemaVersion": 1,
   "id": "jimaegirson.mim",
   "name": "MIM — Make It Mine",
-  "version": "1.3.2",
+  "version": "1.3.3",
   "author": "Jim Ægirson",
   "license": "MIT",
-  "description": "Type a phrase and turn it into an Omarchy-style screensaver wordmark, with corner bonus text and a transparent PNG saved for other uses.",
+  "description": "Turn a phrase into an Omarchy-style wordmark: apply it to your screensaver, save a transparent PNG, or (with the optional root helper) replace the login/boot splash Logo.qml and the terminal logo, with corner bonus text and regional letters.",
   "kinds": ["bar-widget"],
   "entryPoints": {
     "barWidget": "BarWidget.qml"
   },
   "barWidget": {
     "displayName": "MIM — Make It Mine",
-    "description": "Custom Omarchy-style screensaver wordmark, bonus text, and PNG generator",
+    "description": "Screensaver, login/boot splash, terminal logo, and PNG wordmark generator",
     "category": "Appearance",
     "allowMultiple": false,
     "defaultSection": "right"
